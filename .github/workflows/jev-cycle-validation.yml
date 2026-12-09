@@ -24,6 +24,7 @@ jobs:
       - name: Validate two public sources and a disposable in-memory import
         working-directory: backend
         env:
+          OCR_MAX_PAGES: '11'
           GEMINI_KEY: ${{ secrets.GEMINI_KEY }}
           OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
         run: |
@@ -65,7 +66,7 @@ jobs:
           }
           async function run(){
             assert(process.env.GEMINI_KEY && process.env.OPENROUTER_API_KEY,'missing integration secret');
-            const results=await Promise.all(['cai-val-della-torre-9212065','sora'].map(read));
+            const results=await Promise.all(['cai-ivrea-9212008','sora'].map(read));
             const raw={excursions:results.flatMap(r=>r.events)};
             const previous={excursions:[]};
             const classify=async e=>{const out=await classifyEvent(e,{apiKey:process.env.OPENROUTER_API_KEY});emit('decision',{id:e.id,title:e.title,date:e.date,route:out.route,discipline:out.disciplina,tipo:out.evidence?.tipo?.score});return out;};
