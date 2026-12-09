@@ -34,7 +34,7 @@ Il frontend usa Angular e Leaflet; il backend espone l'API Express e mantiene
 la cache JSON delle escursioni. La struttura principale è:
 
 - `frontend/`: applicazione web e asset pubblicati su GitHub Pages;
-- `backend/`: API, scraper, classificatore e import Supabase;
+- `backend/`: API, scraper, estrazione Gemini e import Supabase;
 - `supabase/`: migrazioni e Edge Function per il tracking dei click CAI;
 - `docs/`: documentazione delle fonti e della pipeline di scraping.
 
@@ -51,7 +51,7 @@ L'entry point è `npm run scrape -- --all --concurrency 8`. L'orchestratore avvi
 
 Lo script aggiorna `backend/data/excursions.json` atomicamente. I parser condividono pattern per JSON-LD Event, ICS, calendari WordPress, tabelle HTML e programmi PDF testuali. Hash dei documenti e cache HTTP evitano estrazioni ripetute; timeout e limiti di concorrenza isolano gli errori delle fonti. Lo stato distingue raccolta riuscita, parziale, nessun evento futuro, formato non supportato e fonte irraggiungibile.
 
-La raccolta nazionale usa parser deterministici e non richiede chiavi AI. Il parser dedicato Roma è conservato. I moduli Gemini/Grok storici restano disponibili nel codice, ma non vengono invocati dalla raccolta nazionale predefinita.
+La raccolta nazionale usa parser deterministici e mantiene il parser dedicato a Roma. Le fonti configurate con `extractor: gemini` usano Gemini quando `GEMINI_KEY` è disponibile; altrimenti passano ai parser deterministici.
 
 ```bash
 npm run scrape:tivoli -- --dry-run
@@ -100,20 +100,6 @@ npm run import:supabase
 L'import locale inserisce i `source_id` assenti in `places`, inclusi gli eventi senza coordinate, come bozze salvo `SUPABASE_IMPORT_STATUS=published`. Titolo, stato e foto delle righe esistenti restano intatti. L'import arricchisce i metadati della sezione mancanti e sostituisce coordinate di fallback quando possibile. Il registro nazionale e lo stato delle fonti vengono sincronizzati in `cai_sections`, pubblicamente leggibile e scrivibile solo dal backend.
 
 Lo scrape locale scrive il JSON. Il workflow manuale su GitHub Actions aggiorna la cache e importa i dati in Supabase come `published`. Usa i secret esistenti `SUPABASE_URL` e `SUPABASE_SERVICE_ROLE_KEY`. Il frontend legge le righe pubblicate con paginazione, superando il limite predefinito di 1.000 record; la copia statica resta il fallback.
-
-## Classificazione Grok (manuale)
-
-La raccolta nazionale non esegue la classificazione AI. Per l'arricchimento manuale opzionale delle escursioni:
-
-```bash
-cd backend
-npm test
-npm run classify -- --limit 2 --dry-run
-```
-
-Serve `XAI_API_KEY` da [console.x.ai](https://console.x.ai/team/default/api-keys). Flag utili: `--dry-run` (non scrive), `--limit N`, `--id roma-...`.
-
-Senza `--dry-run` lo script aggiorna `backend/data/excursions.json` e, se presente, `frontend/public/excursions.json`. Le uscite già classificate (stesso id, titolo, data e località) vengono riusate e non costano una nuova chiamata.
 
 ## Automazione
 

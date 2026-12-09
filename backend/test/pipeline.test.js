@@ -1,8 +1,8 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { DateTime } = require('luxon');
-const { mergeEnrichment } = require('../classifier');
-const { resetGeminiQuotaExhausted } = require('../grok-extract');
+const { mergeEnrichment } = require('../enrichment');
+const { resetGeminiQuotaExhausted } = require('../gemini-extract');
 const {
   belongingTo,
   parseScrapeArgs,
@@ -40,7 +40,7 @@ test('parseScrapeArgs reads repeated --source and dry-run', () => {
   });
 });
 
-test('preserveEnrichment keeps Grok fields when the scrape id is unchanged', () => {
+test('preserveEnrichment keeps existing enrichment when the scrape id is unchanged', () => {
   const scraped = sample();
   const existing = mergeEnrichment(scraped, {
     summary: 'Anello sugli Ernici.',
@@ -62,7 +62,7 @@ test('preserveEnrichment keeps Grok fields when the scrape id is unchanged', () 
   assert.equal(merged[0].title, scraped.title);
 });
 
-test('scrapeAll merges Roma with a Grok source and keeps ids stable', async () => {
+test('scrapeAll merges Roma with a Gemini source and keeps ids stable', async () => {
   const roma = [sample()];
   const tivoli = [sample({
     id: 'tivoli-bbb',
@@ -90,7 +90,7 @@ test('scrapeAll merges Roma with a Grok source and keeps ids stable', async () =
   assert.equal(result.failures.length, 0);
 });
 
-test('a failed Grok source keeps its cache and does not drop Roma', async () => {
+test('a failed Gemini source keeps its cache and does not drop Roma', async () => {
   const existing = [
     sample(),
     sample({ id: 'tivoli-old', title: 'Gita Tivoli', organizer: 'CAI Tivoli', date: '2026-10-04' })
@@ -103,7 +103,7 @@ test('a failed Grok source keeps its cache and does not drop Roma', async () => 
     apiKey: 'test-key',
     scrapeRoma: async () => [sample()],
     extract: async () => {
-      throw new Error('Grok down');
+      throw new Error('Gemini down');
     },
     fetchDoc: async () => ({ kind: 'pdf', hash: 'new', fileUrl: 'https://example.com/a.pdf' }),
     log: { log() {}, error() {} }
@@ -142,7 +142,7 @@ test('scrapeAll remaps cached Rome fallback coords using the gazetteer', async (
   assert.equal(result.excursions[0].lat === DEFAULT_COORDS.lat, false);
 });
 
-test('unchanged document hash skips Grok', async () => {
+test('unchanged document hash skips Gemini', async () => {
   let extracted = 0;
   const cached = [sample({ id: 'tivoli-old', title: 'Gita Tivoli', organizer: 'CAI Tivoli' })];
   const result = await scrapeAll({
@@ -166,7 +166,7 @@ test('unchanged document hash skips Grok', async () => {
   assert.equal(result.excursions[0].id, 'tivoli-old');
 });
 
-test('without an API key Roma still scrapes and Grok sources keep cache', async () => {
+test('without an API key Roma still scrapes and Gemini sources keep cache', async () => {
   const result = await scrapeAll({
     sources: SOURCES.filter((source) => source.id === 'roma' || source.id === 'tivoli'),
     existingPayload: {
@@ -176,7 +176,7 @@ test('without an API key Roma still scrapes and Grok sources keep cache', async 
     apiKey: null,
     scrapeRoma: async () => [sample()],
     extract: async () => {
-      throw new Error('Grok should not be called');
+      throw new Error('Gemini should not be called');
     },
     fetchDoc: async () => {
       throw new Error('document should not be fetched');

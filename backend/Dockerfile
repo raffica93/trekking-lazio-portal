@@ -6,7 +6,8 @@ WORKDIR /app
 COPY package.json package-lock.json ./
 RUN npm ci --omit=dev
 
-COPY server.js scraper.js classifier.js ./
+COPY server.js scraper.js enrichment.js gemini-extract.js pipeline.js scrape-status.js sources.js ./
+COPY adapters ./adapters
 COPY scripts ./scripts
 COPY data ./data
 

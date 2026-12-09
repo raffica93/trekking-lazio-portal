@@ -16,15 +16,16 @@ const {
   isPdfBuffer,
   resetGeminiQuotaExhausted,
   normalizeExtracted,
+  parseGeminiJson,
   userPrompt
-} = require('../grok-extract');
+} = require('../gemini-extract');
 
 const TIVOLI = {
   id: 'tivoli',
   organizer: 'CAI Tivoli',
   url: 'https://www.caitivoli.it/programma.pdf',
   kind: 'pdf',
-  extractor: 'grok'
+  extractor: 'gemini'
 };
 
 const VITERBO = {
@@ -32,7 +33,7 @@ const VITERBO = {
   organizer: 'CAI Viterbo',
   url: 'https://www.caiviterbo.it/index.php/programma',
   kind: 'html',
-  extractor: 'grok'
+  extractor: 'gemini'
 };
 
 const now = DateTime.fromISO('2026-08-30', { zone: 'Europe/Rome' });
@@ -479,3 +480,10 @@ test('large PDF OCR failure surfaces a clear error when pdfjs is also empty', as
   );
 });
 
+
+test('parseGeminiJson accepts raw and fenced objects and rejects arrays', () => {
+  const expected = { excursions: [] };
+  assert.deepEqual(parseGeminiJson(JSON.stringify(expected)), expected);
+  assert.deepEqual(parseGeminiJson('```json\n{"excursions":[]}\n```'), expected);
+  assert.throws(() => parseGeminiJson('[]'), /not a JSON object/);
+});

@@ -30,7 +30,7 @@ La scoperta usa cache con TTL di 24 ore, un massimo di due richieste concorrenti
 
 ## Scraping degli eventi
 
-`node scripts/scrape.js --all --concurrency 8` avvia un worker isolato per ogni fonte abilitata. Gli adattatori deterministici condividono i parser per JSON-LD Event, ICS, WordPress Events API, tabelle HTML e PDF testuali; la configurazione della fonte decide solo URL, pattern e limiti. Le coordinate vengono accettate soltanto se pubblicate dalla fonte dell'evento: le coordinate della sede CAI non vengono copiate sugli eventi.
+`node scripts/scrape.js --all --concurrency 8` avvia un worker isolato per ogni fonte abilitata. Gli adattatori deterministici condividono i parser per JSON-LD Event, ICS, WordPress Events API, tabelle HTML e PDF testuali; la configurazione della fonte decide solo URL, pattern e limiti. I parser deterministici leggono le coordinate pubblicate dalla fonte, senza usare quelle della sede CAI come destinazione. Le fonti marcate `extractor: gemini` usano l’estrazione Gemini se la chiave è disponibile.
 
 Il filtro temporale usa il primo giorno del mese corrente nel fuso `Europe/Rome`. Non esiste un limite superiore: gli eventi futuri rimangono disponibili e quelli del mese precedente spariscono automaticamente.
 

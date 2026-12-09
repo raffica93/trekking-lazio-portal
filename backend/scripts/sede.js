@@ -1,4 +1,4 @@
-const { geminiQuotaExhausted, isGeminiQuotaError } = require('../grok-extract');
+const { geminiQuotaExhausted, isGeminiQuotaError } = require('../gemini-extract');
 const { enabledSources, findSource, isCheerioSource, SOURCES } = require('../sources');
 const { runScrape } = require('./scrape');
 
