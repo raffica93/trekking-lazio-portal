@@ -2,7 +2,6 @@ name: CAI Jev taxonomy pilot
 on:
   push:
     branches: [diagnostics/jev-cai-pilot-20261209]
-    paths: ['.github/workflows/jev-cai-pilot.yml']
 permissions: {}
 jobs:
   pilot:
