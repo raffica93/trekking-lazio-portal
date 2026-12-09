@@ -1,0 +1,89 @@
+name: CAI isolated Jev cycle validation
+on:
+  push:
+    branches: [diagnostics/jev-cycle-20261209]
+    paths: ['.github/workflows/jev-cycle-validation.yml']
+permissions:
+  contents: read
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Install OCR
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq poppler-utils tesseract-ocr tesseract-ocr-ita
+      - name: Install backend
+        working-directory: backend
+        run: npm ci
+      - name: Validate two public sources and a disposable in-memory import
+        working-directory: backend
+        env:
+          GEMINI_KEY: ${{ secrets.GEMINI_KEY }}
+          OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
+        run: |
+          node - <<'NODE'
+          const assert = require('node:assert/strict');
+          const { DateTime } = require('luxon');
+          const { SOURCES } = require('./sources');
+          const { scrapeSource } = require('./pipeline');
+          const { fetchDocument, extractFromSource } = require('./gemini-extract');
+          const { classifyEvent } = require('./jev-publication-plan');
+          const { prepare } = require('./scripts/prepare-jev-publication');
+          const { importNewPlaces } = require('./scripts/import-supabase');
+          const emit = (event, fields) => console.log('JEV_CYCLE '+JSON.stringify({event,...fields}));
+          const rows = new Map();
+          const localDb = {from(table) {
+            assert.equal(table,'places');
+            return {
+              select:()=>({in:async (_c, ids)=>({data:ids.map(id=>rows.get(id)).filter(Boolean)})}),
+              insert:async batch=>{for(const r of batch){assert(!rows.has(r.source_id));rows.set(r.source_id,r);}return {error:null};},
+              update:patch=>({eq:async (_c,id)=>{Object.assign(rows.get(id),patch);return {error:null};}})
+            };
+          }};
+          async function read(id) {
+            const source=SOURCES.find(s=>s.id===id); assert(source);
+            const pdf=id==='sora';
+            const now=pdf ? DateTime.fromISO('2026-02-01',{zone:'Europe/Rome'}) : DateTime.fromISO('2026-12-09',{zone:'Europe/Rome'});
+            let doc;
+            try {
+              const result=await scrapeSource(source,{
+                deterministic:true, now,apiKey:pdf?process.env.GEMINI_KEY:null,
+                fetchDoc:async s=>{doc=await fetchDocument(s);emit('document',{id,kind:doc.kind,textSource:doc.pdfTextSource,bytes:doc.pdfByteLength});return doc;},
+                extract:(s,d,opts)=>extractFromSource(s,d,{...opts,retries:0,timeoutMs:85000})
+              });
+              emit('extract',{id,status:result.status,total:result.excursions.length});
+              if(pdf) assert.equal(doc?.pdfTextSource,'ocr');
+              assert(result.excursions.length>0, 'no event extracted');
+              return {id,status:'ok',events:result.excursions.slice(0,4)};
+            } catch(e) {emit('source_failed',{id,kind:e.name,http:e.status??null,reason:e.code??null,stage:doc?'extraction':'fetch_or_parse'});return {id,status:'fail',events:[]};}
+          }
+          async function run(){
+            assert(process.env.GEMINI_KEY && process.env.OPENROUTER_API_KEY,'missing integration secret');
+            const results=await Promise.all(['cai-val-della-torre-9212065','sora'].map(read));
+            const raw={excursions:results.flatMap(r=>r.events)};
+            const previous={excursions:[]};
+            const classify=async e=>{const out=await classifyEvent(e,{apiKey:process.env.OPENROUTER_API_KEY});emit('decision',{id:e.id,title:e.title,date:e.date,route:out.route,discipline:out.disciplina,tipo:out.evidence?.tipo?.score});return out;};
+            if(raw.excursions.length) {
+              const args={raw,previous,rows,classify,limit:8};
+              const first=await prepare(args);
+              const imported=await importNewPlaces({supabase:localDb,excursions:first.importSnapshot.excursions,status:'published'});
+              assert.deepEqual([...rows.keys()].sort(), first.publicSnapshot.excursions.map(e=>e.id).sort());
+              for(const e of first.publicSnapshot.excursions){const db=rows.get(e.id);assert.equal(db.activity_type,e.activityType);assert.equal(db.latitude,e.lat??null);assert.equal(db.longitude,e.lng??null);}
+              const again=await prepare({...args,previous:first.publicSnapshot,cache:first.cache,classify:async()=>{throw new Error('unexpected reclassification');}});
+              const repeated=await importNewPlaces({supabase:localDb,excursions:again.importSnapshot.excursions,status:'published'});
+              assert.equal(repeated.inserted,0); assert.equal(again.calls,0);
+              assert.deepEqual(again.publicSnapshot.excursions.map(e=>e.id),first.publicSnapshot.excursions.map(e=>e.id));
+              await assert.rejects(prepare({...args,rows:new Map(),classify:async()=>{throw new Error('provider down');}}),/interrotti/);
+              emit('projection',{sample:raw.excursions.length,apiCalls:first.calls,imported:imported.inserted,fallback:first.publicSnapshot.excursions.length,map:first.publicSnapshot.excursions.filter(e=>Number.isFinite(e.lat)&&Number.isFinite(e.lng)).length,repeatInserts:repeated.inserted,repeatCalls:again.calls,held:first.report.length-imported.inserted,providerFailureBlocked:true,acceptedBySource:results.map(r=>[r.id,r.events.filter(e=>rows.has(e.id)).length])});
+              if(imported.inserted===0) process.exitCode=1;
+            }
+            if(results.some(r=>r.status!=='ok')||!raw.excursions.length)process.exitCode=1;
+          }
+          run().catch(e=>{emit('validation_failed',{type:e.name,code:e.code??null,status:/HTTP (\d{3})/.exec(e.message)?.[1]??null,reason:e.name==='AssertionError'?e.message.slice(0,170):null});process.exitCode=1;});
+          NODE
