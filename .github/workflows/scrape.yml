@@ -63,32 +63,45 @@ jobs:
           fi
           if [ -n "${REGION}" ]; then args+=(--region "$REGION"); fi
           node --env-file-if-exists=.env scripts/scrape.js "${args[@]}"
-      - name: Sync static site data
-        shell: bash
+      - name: Prepare consistent Jev publication snapshots
+        if: steps.scrape.outcome == 'success'
+        working-directory: backend
+        env:
+          OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
         run: |
-          cp backend/data/excursions.json frontend/public/excursions.json
-          if [ -f backend/data/scrape-status.json ]; then
-            cp backend/data/scrape-status.json frontend/public/scrape-status.json
-          fi
-      - name: Import new places into Supabase
-        if: steps.scrape.outcome == 'success' || steps.scrape.outcome == 'failure'
+          mkdir -p "$RUNNER_TEMP/jev"
+          git show HEAD:frontend/public/excursions.json > "$RUNNER_TEMP/jev/prior.json"
+          node scripts/prepare-jev-publication.js data/excursions.json "$RUNNER_TEMP/jev/prior.json" "$RUNNER_TEMP/jev" data/jev-reviewed.json
+      - name: Import new reviewed places into Supabase
+        if: steps.scrape.outcome == 'success'
         working-directory: backend
         env:
           SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
           SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
           SUPABASE_IMPORT_STATUS: published
-        run: npm run import:supabase
-      - name: Commit changed data
-        if: steps.scrape.outcome == 'success' || steps.scrape.outcome == 'failure'
+        run: SUPABASE_EXCURSIONS_FILE="$RUNNER_TEMP/jev/import.json" npm run import:supabase
+      - name: Sync static site data
+        if: steps.scrape.outcome == 'success'
         shell: bash
         run: |
-          if git diff --quiet -- backend/data/excursions.json backend/data/scrape-status.json frontend/public/excursions.json frontend/public/scrape-status.json; then
+          cp "$RUNNER_TEMP/jev/public.json" frontend/public/excursions.json
+          cp "$RUNNER_TEMP/jev/cache.json" backend/data/jev-reviewed.json
+          if [ -f backend/data/scrape-status.json ]; then
+            cp backend/data/scrape-status.json frontend/public/scrape-status.json
+          fi
+      - name: Commit changed data
+        if: steps.scrape.outcome == 'success'
+        shell: bash
+        run: |
+          git add backend/data/excursions.json backend/data/scrape-status.json backend/data/jev-reviewed.json frontend/public/excursions.json frontend/public/scrape-status.json
+          if git diff --cached --quiet; then
             echo "Excursion data is unchanged"
             exit 0
           fi
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add backend/data/excursions.json backend/data/scrape-status.json frontend/public/excursions.json frontend/public/scrape-status.json
           git commit -m "chore(data): refresh excursions"
           for attempt in 1 2 3 4 5; do
             git fetch origin main
@@ -108,6 +121,7 @@ jobs:
           path: |
             backend/data/scrape-status.json
             backend/data/cai-sections.json
+            ${{ runner.temp }}/jev/review.json
       - name: Report collection failure
         if: steps.scrape.outcome == 'failure'
         run: exit 1

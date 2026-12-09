@@ -71,7 +71,7 @@ async function existingPlaces(supabase, sourceIds) {
   for (const batch of chunk(sourceIds)) {
     const { data, error } = await supabase
       .from('places')
-      .select('source_id, latitude, longitude, coordinates_quality, status, organizer_region, cai_section_id')
+      .select('source_id, latitude, longitude, coordinates_quality, status, organizer_region, cai_section_id, activity_type')
       .in('source_id', batch);
     if (error) throw error;
     for (const row of data || []) {
@@ -283,7 +283,7 @@ async function main() {
   }
   const result = await importNewPlaces({
     supabase,
-    excursions: attachSectionMetadata(readExcursions(), SOURCES),
+    excursions: attachSectionMetadata(readExcursions(process.env.SUPABASE_EXCURSIONS_FILE || DATA_FILE), SOURCES),
     status: importStatus()
   });
   console.log(
@@ -304,6 +304,7 @@ module.exports = {
   BATCH_SIZE,
   coordPatchForExisting,
   importNewPlaces,
+  existingPlaces,
   importStatus,
   importSections,
   sectionToRow,

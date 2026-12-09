@@ -7,8 +7,20 @@ export type DaysBucket = 'all' | '1' | '2' | '3' | '4-10' | 'gt10';
 export type DistanceBucket = 'all' | 'le10' | '10-15' | '15-20' | 'gt20';
 export type PrivateCarBucket = 'all' | 'yes' | 'no' | 'unknown';
 
+export const DISCIPLINES: Record<string, string> = {
+  trekking: 'Trekking', ferrata: 'Ferrate', alpinismo: 'Alpinismo', arrampicata: 'Arrampicata',
+  bici: 'Cicloescursionismo', ciaspole: 'Ciaspole', sci: 'Sci e scialpinismo',
+  speleologia: 'Speleologia', torrentismo: 'Torrentismo', mista: 'Attività miste', altro: 'Altro'
+};
+
+export function classifiedDiscipline(excursion: Excursion): string | undefined {
+  const match = /^jev:([a-z]+)$/.exec(excursion.activityType ?? '');
+  return match && Object.hasOwn(DISCIPLINES, match[1]) ? match[1] : undefined;
+}
+
 export interface FilterState {
   query: string;
+  discipline?: string;
   organizerRegion: string;
   category: 'all' | DifficultyCode;
   duration: DurationBucket;
@@ -27,6 +39,7 @@ export interface FilterState {
 
 export const DEFAULT_FILTERS: FilterState = {
   query: '',
+  discipline: 'trekking',
   organizerRegion: 'all',
   category: 'all',
   duration: 'all',
@@ -371,6 +384,7 @@ export function hasActiveFilters(filters: FilterState, now = new Date()): boolea
   const baseline = landingFilters(now);
   return (Object.keys(baseline) as (keyof FilterState)[])
     .some((key) => {
+      if (key === 'discipline') return (filters.discipline ?? 'trekking') !== baseline.discipline;
       if (key === 'month') return filters.month !== 'all' && filters.month !== baseline.month;
       return filters[key] !== baseline[key];
     });
@@ -443,6 +457,9 @@ function matchesCost(excursion: Excursion, filters: FilterState): boolean {
 export function applyFilters(excursions: Excursion[], filters: FilterState, now = new Date()): Excursion[] {
   const words = foldText(filters.query || '').trim().split(/\s+/).filter(Boolean);
   return currentAndFutureExcursions(excursions, now).filter((excursion) => {
+    const discipline = classifiedDiscipline(excursion);
+    if (filters.discipline && filters.discipline !== 'all'
+        && (discipline ?? 'trekking') !== filters.discipline) return false;
     if (filters.organizerRegion !== 'all' && excursion.organizerRegion !== filters.organizerRegion) return false;
     if (words.length) {
       const text = foldText([excursion.title, excursion.location, excursion.organizer, excursion.organizerRegion, excursion.region, excursion.mountainGroup].filter(Boolean).join(' '));

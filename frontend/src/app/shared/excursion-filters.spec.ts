@@ -17,6 +17,7 @@ import {
   availableRegions
 } from './excursion-filters';
 import { Excursion } from './excursion.model';
+import { PlaceRow, placeToExcursion } from './place.model';
 
 function sample(overrides: Partial<Excursion> = {}): Excursion {
   return normalizeExcursion({
@@ -38,6 +39,19 @@ function sample(overrides: Partial<Excursion> = {}): Excursion {
 describe('excursion filters', () => {
   beforeEach(() => { vi.useFakeTimers(); vi.setSystemTime(new Date(2026, 8, 5)); });
   afterEach(() => vi.useRealTimers());
+  it('keeps legacy outings in trekking and applies the same discipline to DB and fallback rows', () => {
+    const web = sample({id:'cave',activityType:'jev:speleologia'});
+    const db = placeToExcursion({
+      id:'cave-db', title:web.title, date:web.date, category:web.category,
+      organizer:web.organizer, location:web.location, external_url:web.link,
+      latitude:web.lat, longitude:web.lng, activity_type:'jev:speleologia'
+    } as PlaceRow);
+    const old = sample({id:'old'});
+    expect(applyFilters([old, web, db], DEFAULT_FILTERS).map(x=>x.id)).toEqual(['old']);
+    expect(applyFilters([old, web, db], {...DEFAULT_FILTERS,discipline:'speleologia'}).map(x=>x.id))
+      .toEqual(['cave','cave-db']);
+  });
+
   it('normalizes missing dateEnd, hours, days and region', () => {
     const excursion = normalizeExcursion(sample({
       dateEnd: undefined,
