@@ -1,0 +1,73 @@
+name: CAI context and map validation
+on:
+  push:
+    branches: [diagnostics/jev-cycle-20261209]
+    paths: ['.github/workflows/jev-context-validation.yml']
+permissions:
+  contents: read
+jobs:
+  compare:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm ci
+        working-directory: backend
+      - name: Compare titles versus small official excerpts and check a known map point
+        working-directory: backend
+        env:
+          OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
+        run: |
+          node - <<'NODE'
+          const assert = require('node:assert/strict');
+          const { classifyEvent } = require('./jev-publication-plan');
+          const { prepare } = require('./scripts/prepare-jev-publication');
+          const { importNewPlaces } = require('./scripts/import-supabase');
+          const cases=[{"id":"cai-ivrea-9212008-5204c8f97b5f","title":"Festa di Natale in Sezione","date":"2026-12-11","category":"Attività,Conviviale","excerpt":"Programma della serata in sezione: proiezione delle fotografie, premiazione e brindisi con panettone e spumante.","link":"https://www.caiivrea.it/events/?ical=1","expected":"hold"},{"id":"cai-ivrea-9212008-c21051451978","title":"Escursione Alpinismo Giovanile: uscita di sci di fondo","date":"2026-12-13","category":"Escursioni,Hiking","excerpt":"Uscita di sci di fondo del gruppo Alpinismo Giovanile. La scheda indica un canale per le iscrizioni.","link":"https://www.caiivrea.it/events/?ical=1","expected":"outing"},{"id":"cai-ivrea-9212008-23f87ea1f3de","title":"Escursione in ambiente innevato alla Cima del Bosco da Thures","date":"2026-12-20","category":"Ambiente Innevato,Escursioni","excerpt":"Escursione alla Cima del Bosco con partenza da Thures. Necessario kit ARTVA, pala e sonda.","link":"https://www.caiivrea.it/events/?ical=1","expected":"outing"},{"id":"cai-ivrea-9212008-5b094bdfa7f0","title":"Escursione Intersezionale: da Borgofranco di Ivrea ad Andrate","date":"2027-01-28","category":"Escursioni,Hiking","excerpt":"Itinerario da Borgofranco di Ivrea ad Andrate, giovedì dell’intersezionale. Dislivello +650 m, difficoltà E.","link":"https://www.caiivrea.it/events/?ical=1","expected":"outing"},{"id":"sora-38ed973d96cf","title":"Ciaspolata Campostaffi - Campo Ceraso","date":"2026-02-08","category":"EAI","excerpt":"Programma escursionistico CAI Sora, domenica 8 febbraio: difficoltà EAI, dislivello 400 m, percorso 12 km.","link":"https://www.caisora.it/sito/wp-content/uploads/2026/02/2026.pdf","expected":"outing"},{"id":"sora-e0bf42aaac25","title":"Monte Cacume","date":"2026-02-08","category":"E","excerpt":"Programma escursionistico CAI Sora, domenica 8 febbraio, gruppo Santissima: difficoltà E, 700 m di dislivello, percorso 8 km.","link":"https://www.caisora.it/sito/wp-content/uploads/2026/02/2026.pdf","expected":"outing"},{"id":"sora-c29c3c0a08fa","title":"Antica Via Flacca - Sentiero di Ulisse","date":"2026-02-15","category":"E","excerpt":"Programma escursionistico CAI Sora, domenica 15 febbraio: escursione TAM, difficoltà E, 400 m di dislivello, percorso 11 km.","link":"https://www.caisora.it/sito/wp-content/uploads/2026/02/2026.pdf","expected":"outing"},{"id":"sora-0134e62424e8","title":"Pellegrinaggio alla Santissima Trinità","date":"2026-02-16","category":"E","excerpt":"Programma escursionistico CAI Sora, lunedì 16 febbraio, gruppo Santissima: difficoltà E, 700 m di dislivello, percorso 9 km.","link":"https://www.caisora.it/sito/wp-content/uploads/2026/02/2026.pdf","expected":"outing"}];
+          const pin={"id":"roma-54eb8bb020e3","title":"Monte Forato, Ferrata del Procinto e Monte Matanna — Dal Rifugio Forte dei Marmi","date":"2026-10-09","category":"EEA","location":"Alpi Apuane","lat":43.992988,"lng":10.335755,"coordinatesQuality":"trailhead","link":"http://www.cairoma.it/?p=33239","excerpt":"Itinerario con la Ferrata del Procinto e partenza dal Rifugio Forte dei Marmi.","expected":"outing"};
+          const apiKey=process.env.OPENROUTER_API_KEY;
+          assert(apiKey,'missing OpenRouter secret');
+          const results = new Map();
+          const log=(event, info)=>console.log('JEV_CONTEXT '+JSON.stringify({event,...info}));
+          const trimmed=x=>({route:x.route,discipline:x.disciplina,tipo:x.evidence?.tipo?.score,disciplineScore:x.evidence?.disciplina?.score});
+          const enriched=e=>classifyEvent(e,{apiKey,fetchImpl:(url,opts)=>{
+            const req=JSON.parse(opts.body);
+            req.state.source_excerpt=e.excerpt;
+            return fetch(url,{...opts,body:JSON.stringify(req)});
+          }});
+          async function run(){
+           const compare=[];
+           for(const e of cases){
+            const [base,context] = await Promise.all([classifyEvent(e,{apiKey}),enriched(e)]);
+            results.set(e.id,context); compare.push({id:e.id,expected:e.expected,base:trimmed(base),context:trimmed(context)});
+            log('compare',{...compare.at(-1),title:e.title});
+           }
+           const p=await enriched(pin); results.set(pin.id,p); log('marker_case',{title:pin.title,...trimmed(p),coordinatesQuality:pin.coordinatesQuality});
+           const all=[...cases,pin].map(({excerpt,expected,...item})=>item);
+           const rows=new Map();
+           const db={from:()=>({
+            select:()=>({in:async (_c,ids)=>({data:ids.map(id=>rows.get(id)).filter(Boolean)})}),
+            insert:async entries=>{for(const r of entries){assert(!rows.has(r.source_id));rows.set(r.source_id,r);}return {error:null};},
+            update:patch=>({eq:async (_c,id)=>{Object.assign(rows.get(id),patch);return {error:null};}})
+           })};
+           const args={raw:{excursions:all},previous:{excursions:[]},rows,classify:async e=>results.get(e.id),limit:all.length};
+           const a=await prepare(args);
+           const inserted=await importNewPlaces({supabase:db,excursions:a.importSnapshot.excursions,status:'published'});
+           const marker=a.publicSnapshot.excursions.find(e=>e.id===pin.id);
+           if(marker){assert.deepEqual([marker.lat,marker.lng,marker.coordinatesQuality],[pin.lat,pin.lng,pin.coordinatesQuality]);
+           const point=rows.get(pin.id);assert.deepEqual([point.latitude,point.longitude,point.coordinates_quality],[pin.lat,pin.lng,pin.coordinatesQuality]);assert.equal(point.activity_type,marker.activityType);}
+           assert.deepEqual([...rows.keys()].sort(),a.publicSnapshot.excursions.map(e=>e.id).sort());
+           const b=await prepare({...args,previous:a.publicSnapshot,cache:a.cache,classify:async()=>{throw new Error('unexpected extra request');}});
+           const second=await importNewPlaces({supabase:db,excursions:b.importSnapshot.excursions,status:'published'});assert.equal(second.inserted,0); assert.equal(b.calls,0);
+           assert.deepEqual(b.publicSnapshot.excursions.map(e=>e.id),a.publicSnapshot.excursions.map(e=>e.id));
+           const accepted=(k)=>compare.filter(x=>x.expected==='outing'&&x[k].route==='uscita').length;
+           const falsePos=(k)=>compare.filter(x=>x.expected==='hold'&&x[k].route==='uscita').length;
+           log('outcome',{base:accepted('base'),context:accepted('context'),knownOutings:7,baseFalsePositives:falsePos('base'),contextFalsePositives:falsePos('context'),inserted:inserted.inserted,sameIds:true,marker:!!marker,secondInserts:second.inserted,secondCalls:b.calls});
+          }
+          run().catch(e=>{log('failed',{type:e.name,http:/OpenRouter HTTP (\d{3})/.exec(e.message)?.[1]??null});process.exitCode=1;});
+          NODE
