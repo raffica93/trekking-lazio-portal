@@ -37,3 +37,24 @@ Il filtro temporale usa il primo giorno del mese corrente nel fuso `Europe/Rome`
 ## Aggiornamento manuale
 
 Il workflow GitHub Actions `Refresh excursion data` è manuale (`workflow_dispatch`) e accetta una fonte o una regione. Non è presente un cron giornaliero: il catalogo cambia solo quando viene lanciata un'azione di aggiornamento o viene eseguito lo script localmente.
+
+## Prova manuale: categorie e voci da escludere
+
+Jev chiede a OpenRouter due giudizi: pertinenza al portale e categoria. La CLI
+produce esclusivamente un rapporto JSON Lines, senza cambiare cache, eventi, DB
+o sito. Non è invocata dai workflow. Le soglie iniziali sono conservative e
+vanno verificate su un campione di uscite vere, voci spurie e casi ambigui.
+
+Configura `OPENROUTER_API_KEY` nell'ambiente locale (non nel repository) e,
+da `backend/`, indica un limite esplicito, massimo 50 chiamate:
+
+```bash
+npm run --silent review:events -- --limit 10
+npm run --silent review:events -- --input /percorso/campione.json --limit 10
+```
+
+Per esaminare voci specifiche, aggiungi uno o più `--id ID`. Una risposta
+incompleta o una chiamata fallita non raccomanda mai l'esclusione. Il rapporto
+non è una decisione di pubblicazione: l'eventuale applicazione dovrà aggiornare
+in modo coerente sia il database sia la copia statica. La CLI invia soltanto
+titolo, categoria, luogo e data, non le descrizioni o i recapiti delle schede.
