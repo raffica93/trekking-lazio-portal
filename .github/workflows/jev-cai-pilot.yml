@@ -1,0 +1,42 @@
+name: CAI Jev taxonomy pilot
+on:
+  push:
+    branches: [diagnostics/jev-cai-pilot-20261209]
+    paths: ['.github/workflows/jev-cai-pilot.yml']
+permissions: {}
+jobs:
+  pilot:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - name: Review up to ten public titles without checkout or database access
+        env:
+          OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
+        run: |
+          python3 - <<'PY'
+          import os,json,urllib.request,urllib.error,concurrent.futures,sys
+          settings=json.loads("{\"questions\":{\"tipo\":{\"type\":\"choice\",\"instructions\":\"Usa solo le informazioni esplicite nei dati. Non assumere requisiti non dichiarati.\",\"criteria\":{\"uscita\":\"Uscita organizzata sul territorio, incluse discipline diverse dal trekking o attività miste con uscita esplicita.\",\"formazione_allenamento\":\"Corso, lezione, esercitazione o allenamento, anche all'aperto, quando è l'oggetto principale.\",\"non_uscita\":\"Assemblea, cena senza uscita, presentazione del programma, avviso o intestazione.\",\"annullata\":\"Uscita esplicitamente annullata.\",\"incerto\":\"Dati insufficienti o contraddittori.\"}},\"disciplina\":{\"type\":\"choice\",\"instructions\":\"Usa solo le informazioni esplicite nei dati. Non assumere requisiti non dichiarati.\",\"criteria\":{\"trekking\":\"Escursionismo a piedi non più specifico.\",\"ferrata\":\"Via ferrata.\",\"alpinismo\":\"Alpinismo non sciistico, salite alpinistiche.\",\"arrampicata\":\"Arrampicata o falesia.\",\"bici\":\"Cicloescursionismo o MTB.\",\"ciaspole\":\"Ciaspolata o racchette da neve.\",\"sci\":\"Sci o scialpinismo.\",\"speleologia\":\"Grotta o speleologia.\",\"torrentismo\":\"Canyoning, torrentismo o discesa in forra.\",\"mista\":\"Due o più discipline esplicite senza prevalenza.\",\"altro\":\"Altra disciplina outdoor esplicitamente identificabile.\",\"non_indicata\":\"Nessuna disciplina identificata con sufficiente evidenza.\"}},\"pubblico\":{\"type\":\"choice\",\"instructions\":\"Usa solo le informazioni esplicite nei dati. Non assumere requisiti non dichiarati.\",\"criteria\":{\"seniores\":\"Il testo indica il gruppo o pubblico seniores, non necessariamente riservato.\",\"giovani\":\"Il testo indica bambini, ragazzi, giovani o alpinismo giovanile, non necessariamente riservato.\",\"non_indicato\":\"Il testo non specifica il gruppo destinatario.\"}},\"prenotazione\":{\"type\":\"choice\",\"instructions\":\"Usa solo le informazioni esplicite nei dati. Non assumere requisiti non dichiarati.\",\"criteria\":{\"obbligatoria\":\"La fonte dice esplicitamente che è obbligatorio prenotare o iscriversi all'evento.\",\"non_richiesta\":\"La fonte dice esplicitamente che non serve prenotare.\",\"non_indicata\":\"Non specificata, o si parla solo di iscrizioni aperte senza indicarne l'obbligo.\"}},\"tesseramento\":{\"type\":\"choice\",\"instructions\":\"Usa solo le informazioni esplicite nei dati. Non assumere requisiti non dichiarati.\",\"criteria\":{\"solo_soci\":\"La fonte indica esplicitamente che è riservato ai soci CAI.\",\"aperto_non_soci\":\"La fonte dice esplicitamente che sono ammessi i non soci.\",\"non_indicato\":\"La fonte non dice se occorre la tessera; non dedurre dalla disciplina o dal nome CAI.\"}},\"requisito_tecnico\":{\"type\":\"choice\",\"instructions\":\"Usa solo le informazioni esplicite nei dati. Non assumere requisiti non dichiarati.\",\"criteria\":{\"esplicito\":\"La fonte richiede esplicitamente un corso precedente, un brevetto, una qualifica, un'esperienza o un'attrezzatura specifica.\",\"non_indicato\":\"Nessun requisito tecnico esplicito, non dedurre dalla disciplina.\"}}},\"examples\":[[\"ferrata\",{\"title\":\"Ferrata Medale\",\"category\":\"Attività CAI\"},\"uscita\",\"ferrata\"],[\"grotta\",{\"title\":\"USCITA IN GROTTA\",\"category\":\"Attività CAI\"},\"uscita\",\"speleologia\"],[\"seniores\",{\"title\":\"Monte Fara\",\"category\":\"Escursionismo Seniores\"},\"uscita\",\"trekking\",\"seniores\"],[\"prenotazione\",{\"title\":\"Trekking Isola d´Elba - prenotazione obbligatoria / bus /\",\"category\":\"Attività CAI\"},\"uscita\",\"trekking\",null,\"obbligatoria\"],[\"allenamento\",{\"title\":\"Canyoning e speleo – allenamento, palestra di roccia\",\"category\":\"Attività CAI\"},\"formazione_allenamento\"],[\"corso\",{\"title\":\"CORSO DI ARRAMPICATA IN FALESIA - iscrizioni aperte\"},\"formazione_allenamento\",\"arrampicata\"],[\"programma\",{\"title\":\"Programma Escursionistico 2026\"},\"non_uscita\"],[\"mista\",{\"title\":\"Escursione sul Carso e uscita in grotta (pullman)\"},\"uscita\"],[\"falesia\",{\"title\":\"Falesia Vollein\",\"category\":\"Escursionismo\"}],[\"ciaspole\",{\"title\":\"CIASPOLATA DI NATALE\"},\"uscita\",\"ciaspole\"]]}")
+          key=os.environ.get("OPENROUTER_API_KEY","").strip()
+          if not key: sys.exit("JEV_PILOT secret missing")
+          questions=settings["questions"]
+          def assess(row):
+              tag,state,*expected=row
+              body=json.dumps({"model":"typesafe/jev-1.14","state":state,"questions":questions}).encode()
+              req=urllib.request.Request("https://openrouter.ai/api/alpha/decisions",data=body,headers={"Authorization":"Bearer "+key,"Content-Type":"application/json"})
+              try:
+                  with urllib.request.urlopen(req,timeout=22) as res: data=json.load(res)
+              except urllib.error.HTTPError as e: return {"case":tag,"http":e.code}
+              except Exception as e: return {"case":tag,"error":type(e).__name__}
+              out={}
+              for name,q in questions.items():
+                  a=data.get("answers",{}).get(name,{})
+                  label=a.get("choice")
+                  p=a.get("probabilities",{}).get(label)
+                  out[name]=[label,round(p,3) if isinstance(p,(int,float)) else None] if label in q["criteria"] else None
+              return {"case":tag,"http":200,"decisions":out,"expected":expected}
+          rows=settings["examples"]
+          first=assess(rows[0]); print("JEV_PILOT "+json.dumps(first,ensure_ascii=True),flush=True)
+          if first.get("http")!=200 or not first.get("decisions",{}).get("tipo"): sys.exit("JEV_PILOT invalid first response")
+          with concurrent.futures.ThreadPoolExecutor(max_workers=3) as pool:
+              for row in pool.map(assess,rows[1:]): print("JEV_PILOT "+json.dumps(row,ensure_ascii=True),flush=True)
+          PY
