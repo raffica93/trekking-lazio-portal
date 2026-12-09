@@ -5,6 +5,8 @@ import { DIFFICULTIES } from '../../shared/difficulty';
 import { CaiDirectoryEntry, CaiDirectoryService } from '../cai-directory.service';
 import {
   FilterState,
+  DISCIPLINES,
+  classifiedDiscipline,
   FilterTag,
   availableMonths,
   availableOrganizers,
@@ -46,6 +48,11 @@ export class FilterBarComponent implements OnInit {
       this.directoryEntries = entries;
       this.changeDetector.markForCheck();
     });
+  }
+
+  get disciplines() {
+    const present = new Set(this.allExcursions.map(classifiedDiscipline));
+    return Object.entries(DISCIPLINES).filter(([id]) => id === 'trekking' || present.has(id));
   }
 
   get months() {

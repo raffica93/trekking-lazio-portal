@@ -30,10 +30,31 @@ La scoperta usa cache con TTL di 24 ore, un massimo di due richieste concorrenti
 
 ## Scraping degli eventi
 
-`node scripts/scrape.js --all --concurrency 8` avvia un worker isolato per ogni fonte abilitata. Gli adattatori deterministici condividono i parser per JSON-LD Event, ICS, WordPress Events API, tabelle HTML e PDF testuali; la configurazione della fonte decide solo URL, pattern e limiti. Le coordinate vengono accettate soltanto se pubblicate dalla fonte dell'evento: le coordinate della sede CAI non vengono copiate sugli eventi.
+`node scripts/scrape.js --all --concurrency 8` avvia un worker isolato per ogni fonte abilitata. Gli adattatori deterministici condividono i parser per JSON-LD Event, ICS, WordPress Events API, tabelle HTML e PDF testuali; la configurazione della fonte decide solo URL, pattern e limiti. I parser deterministici leggono le coordinate pubblicate dalla fonte, senza usare quelle della sede CAI come destinazione. Le fonti marcate `extractor: gemini` usano l’estrazione Gemini se la chiave è disponibile.
 
 Il filtro temporale usa il primo giorno del mese corrente nel fuso `Europe/Rome`. Non esiste un limite superiore: gli eventi futuri rimangono disponibili e quelli del mese precedente spariscono automaticamente.
 
 ## Aggiornamento manuale
 
 Il workflow GitHub Actions `Refresh excursion data` è manuale (`workflow_dispatch`) e accetta una fonte o una regione. Non è presente un cron giornaliero: il catalogo cambia solo quando viene lanciata un'azione di aggiornamento o viene eseguito lo script localmente.
+
+## Prova manuale: categorie e voci da escludere
+
+Jev chiede a OpenRouter due giudizi: pertinenza al portale e categoria. La CLI
+produce esclusivamente un rapporto JSON Lines, senza cambiare cache, eventi, DB
+o sito. Non è invocata dai workflow. Le soglie iniziali sono conservative e
+vanno verificate su un campione di uscite vere, voci spurie e casi ambigui.
+
+Configura `OPENROUTER_API_KEY` nell'ambiente locale (non nel repository) e,
+da `backend/`, indica un limite esplicito, massimo 50 chiamate:
+
+```bash
+npm run --silent review:events -- --limit 10
+npm run --silent review:events -- --input /percorso/campione.json --limit 10
+```
+
+Per esaminare voci specifiche, aggiungi uno o più `--id ID`. Una risposta
+incompleta o una chiamata fallita non raccomanda mai l'esclusione. Il rapporto
+non è una decisione di pubblicazione: l'eventuale applicazione dovrà aggiornare
+in modo coerente sia il database sia la copia statica. La CLI invia soltanto
+titolo, categoria, luogo e data, non le descrizioni o i recapiti delle schede.

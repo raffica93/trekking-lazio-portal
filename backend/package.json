@@ -26,7 +26,7 @@
     "scrape:latina": "node --env-file-if-exists=.env scripts/sede.js latina",
     "scrape:cassino": "node --env-file-if-exists=.env scripts/sede.js cassino",
     "scrape:gallinaro": "node --env-file-if-exists=.env scripts/sede.js gallinaro",
-    "classify": "node scripts/classify.js",
+    "review:events": "node --env-file-if-exists=.env scripts/review-events.js",
     "import:supabase": "node --env-file-if-exists=.env scripts/import-supabase.js",
     "test": "node --test"
   },

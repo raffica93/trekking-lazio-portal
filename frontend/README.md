@@ -1,7 +1,7 @@
 # Frontend Trekking CAI
 
 Frontend Angular del portale [trekking-cai.it](https://trekking-cai.it). Mostra
-le escursioni delle sezioni CAI del Lazio su una mappa Leaflet e include il
+le escursioni delle sezioni CAI di tutta Italia su una mappa Leaflet e include il
 pannello amministratore collegato a Supabase.
 
 ## Sviluppo locale

@@ -1,5 +1,5 @@
 const { DateTime } = require('luxon');
-const { isReusableEnrichment, mergeEnrichment } = require('./classifier');
+const { isReusableEnrichment, mergeEnrichment } = require('./enrichment');
 const { applyApproximateCoords, scrapeCaiRoma } = require('./scraper');
 const {
   extractFromSource,
@@ -8,7 +8,7 @@ const {
   isGeminiQuotaError,
   markGeminiQuotaExhausted,
   resolveGeminiKey
-} = require('./grok-extract');
+} = require('./gemini-extract');
 const { SOURCES, enabledSources, isCheerioSource, sourceMeta } = require('./sources');
 const { monthFloor } = require('./adapters/deterministic');
 const { runSourceProcess } = require('./adapters/process-runner');

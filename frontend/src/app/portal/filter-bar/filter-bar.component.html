@@ -133,6 +133,16 @@
         </div>
       </div>
 
+      <div class="filter-stack" role="group" aria-label="Filtra per disciplina">
+        <p class="filter-label">Attività</p>
+        <div class="filter-chips">
+          <button type="button" class="filter-chip" [class.filter-chip-active]="filters.discipline === 'all'" (click)="set('discipline', 'all')">Tutte</button>
+          <button type="button" class="filter-chip" *ngFor="let entry of disciplines"
+            [class.filter-chip-active]="(filters.discipline ?? 'trekking') === entry[0]"
+            (click)="set('discipline', entry[0])">{{ entry[1] }}</button>
+        </div>
+      </div>
+
       <div class="filter-stack" role="group" aria-label="Filtra per difficoltà">
         <p class="filter-label">Difficoltà</p>
         <div class="filter-chips">

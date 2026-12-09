@@ -6,7 +6,6 @@ const { execFileSync } = require('node:child_process');
 const axios = require('axios');
 const cheerio = require('cheerio');
 const { DateTime } = require('luxon');
-const { parseEnrichmentJson } = require('./classifier');
 const {
   getApproximateCoords,
   hasFiniteCoords,
@@ -325,6 +324,17 @@ function buildRequestBody(source, document, { now } = {}) {
   return body;
 }
 
+function parseGeminiJson(raw) {
+  const trimmed = String(raw).trim();
+  const fenced = trimmed.match(/```(?:json)?\s*([\s\S]*?)```/i);
+  const jsonText = fenced ? fenced[1].trim() : trimmed;
+  const parsed = JSON.parse(jsonText);
+  if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+    throw new Error('Gemini response is not a JSON object');
+  }
+  return parsed;
+}
+
 function extractGeminiText(payload) {
   const parts = payload?.candidates?.[0]?.content?.parts || [];
   const text = parts.map((part) => part.text).filter(Boolean).join('\n').trim();
@@ -406,7 +416,7 @@ async function extractFromSource(source, document, options = {}) {
 
   const fetchImpl = options.fetchImpl || globalThis.fetch;
   const sleep = options.sleep || defaultSleep;
-  const timeoutMs = options.timeoutMs ?? Number(process.env.GEMINI_TIMEOUT_MS || process.env.XAI_TIMEOUT_MS || 300_000);
+  const timeoutMs = options.timeoutMs ?? Number(process.env.GEMINI_TIMEOUT_MS || 300_000);
   const retries = options.retries ?? 2;
   const now = options.now;
 
@@ -450,7 +460,7 @@ async function extractFromSource(source, document, options = {}) {
       }
 
       const payload = await response.json();
-      const parsed = parseEnrichmentJson(extractGeminiText(payload));
+      const parsed = parseGeminiJson(extractGeminiText(payload));
       const rows = Array.isArray(parsed.excursions) ? parsed.excursions : [];
       const excursions = rows
         .map((row) => normalizeExtracted(row, source, { now }))
@@ -713,6 +723,7 @@ module.exports = {
   extractFromSource,
   extractGeminiText,
   fetchDocument,
+  parseGeminiJson,
   geminiEndpoint,
   geminiZoneCoords,
   geminiQuotaExhausted,
