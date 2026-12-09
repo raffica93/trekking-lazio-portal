@@ -15,8 +15,7 @@
     "paths": {
       "@spartan-ng/helm/button": ["./libs/ui/button/src/index.ts"],
       "@spartan-ng/helm/utils": ["./libs/ui/utils/src/index.ts"],
-      "@spartan-ng/helm/card": ["./libs/ui/card/src/index.ts"],
-      "@spartan-ng/helm/scroll-area": ["./libs/ui/scroll-area/src/index.ts"]
+      "@spartan-ng/helm/card": ["./libs/ui/card/src/index.ts"]
     }
   },
   "angularCompilerOptions": {

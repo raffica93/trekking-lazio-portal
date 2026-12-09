@@ -125,7 +125,7 @@ async function runScrape({
   }
 
   await writeJsonAtomic(dataPath, payload);
-  await copyToFrontend('excursions.json', payload);
+  if (dataPath === outputPath) await copyToFrontend('excursions.json', payload);
   log.log(`Updated cache with ${payload.excursions.length} upcoming excursions`);
   return { args, result, wrote: true, payload, status, hardFail };
 }

@@ -69,6 +69,8 @@ test('runScrape writes scrape-status.json for the selected sede', async () => {
   const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'sede-scrape-'));
   const dataPath = path.join(dir, 'excursions.json');
   const statusFile = path.join(dir, 'scrape-status.json');
+  const publicFile = path.join(__dirname, '../../frontend/public/excursions.json');
+  const originalPublicData = await fs.readFile(publicFile);
 
   const result = await runScrape({
     argv: ['--source', 'roma'],
@@ -97,6 +99,7 @@ test('runScrape writes scrape-status.json for the selected sede', async () => {
   });
 
   assert.equal(result.wrote, true);
+  assert.deepEqual(await fs.readFile(publicFile), originalPublicData);
   const status = JSON.parse(await fs.readFile(statusFile, 'utf8'));
   assert.equal(status.sources.find((row) => row.id === 'roma').status, 'ok');
   assert.equal(status.sources.find((row) => row.id === 'roma').excursions, 1);
