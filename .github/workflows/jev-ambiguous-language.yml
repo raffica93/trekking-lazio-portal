@@ -1,0 +1,82 @@
+name: Jev benchmark: ambiguous CAI language
+on:
+  push:
+    branches: [diagnostics/jev-cycle-20261209]
+    paths: ['.github/workflows/jev-ambiguous-language.yml']
+permissions:
+  contents: read
+jobs:
+  compare:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm ci
+        working-directory: backend
+      - name: Compare current Jev, revised Jev, rules only, and hybrid
+        working-directory: backend
+        env:
+          OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
+        run: |
+          node - <<'NODE'
+          const a=require('node:assert/strict');
+          const {classifyEvent}=require('./jev-publication-plan');
+          const cases=[{"id":"holdout-edge-0","title":"Monti Sabini – Anello da Roccantica","date":"2026-12-10","category":"E","excerpt":"Percorso escursionistico ad anello lungo il vallone del torrente Galantina. Potrebbe servire attraversare il corso d’acqua. Gli accompagnatori possono annullare l’escursione in caso di maltempo.","link":"https://www.cairoma.it/?p=34678","expected":"outing","discipline":"trekking"},{"id":"holdout-edge-1","title":"Montefiore Conca","date":"2027-01-17","category":"","excerpt":"Escursione nella Valconca, lungo il corso del fiume Conca e sulle colline fino al borgo di Montefiore.","link":"https://cai-imola.it/escursionismo-programma/","expected":"outing","discipline":"trekking"},{"id":"holdout-edge-2","title":"Casto – Alone – Rifugio Paradiso (Sentiero delle Fucine)","date":"2026-11-24","category":"","excerpt":"Escursione del Gruppo Escursionistico Seniores lungo il corso del torrente Nozza con arrivo al Rifugio Paradiso.","link":"https://organizzazione.cai.it/sez-brescia/2026/11/gruppo-escursionistico-seniores-1997-escursione-martedi-24-11-26-o-mercoledi-25-11-26-casto-alone-rifugio-paradiso-sentiero-delle-fucine-valle-sabbia-bs/","expected":"outing","discipline":"trekking"},{"id":"holdout-edge-3","title":"Gairo Taquisara","date":"2026-09-13","category":"Escursionismo","excerpt":"L’escursione in programma per il 13 settembre a Gairo Taquisara viene annullata e sarà rinviata a data da destinarsi.","link":"https://organizzazione.cai.it/sez-nuoro/eventi/mese/2026-09/","expected":"hold","discipline":null},{"id":"holdout-edge-4","title":"Uscita pratica – Palestra di roccia","date":"2026-04-18","category":"Speleologia","excerpt":"Uscita pratica in palestra di roccia del sesto stage di speleologia del CAI Varese.","link":"https://www.caivarese.it/download/GSV_2026_Corso_StageSpeleologia_programmagsv_2026_corso_introduzionetorrentismo_programma/?wpdmdl=6268","expected":"hold","discipline":null}];
+          const apiKey=process.env.OPENROUTER_API_KEY;
+          a(apiKey,'missing OpenRouter secret');
+          const log=(k,v)=>console.log('JEV_BENCH '+JSON.stringify({k,...v}));
+          const norm=s=>(s||'').normalize('NFD').replace(/\p{Diacritic}/gu,'').toLowerCase();
+          function rules(e){
+           const s=norm(e.title+' '+e.excerpt), cat=norm(e.category);
+           if (/\bannullat[aoie]\b|\b(?:sospes[aoie]|rinviat[aoie])\b/.test(s)) return {route:'hold'};
+           if (/\b(?:corso|stage|addestramento|esercitazione|allenamento|indoor|assemblea|serata|brindisi|premiazione)\b/.test(s)) return {route:'hold'};
+           const ds=[['ferrata',/ferrat|\beea\b/],['sci',/\bsci\b|scialpin/],['ciaspole',/ciaspol|racchette da neve/],['bici',/\bmtb\b|cicloescurs/],['speleologia',/speleolog/],['torrentismo',/torrentism|\buscita in forra\b|canyoning/],['alpinismo',/\bsalita alpinistica\b/],['trekking',/\btrekking\b/]].filter(([,re])=>re.test(s+' '+cat)).map(([d])=>d);
+           const metric=/\b\d+(?:[,.]\d+)?\s*(?:km|m|mt|ore)\b/.test(s);
+           const itinerary=/\bitinerario\b|\bpercorso\b|\banello\b|\btraversata\b|\bpartenza\b|\bsalita\b|\brientro\b/.test(s);
+           const outing=/\b(?:escursione|ciaspolata|cicloescursione|uscita)\b/.test(s);
+           if(!outing && !(metric&&(itinerary||/^(?:e|ee|eai|eea)(?:\b|$)/.test(cat)))) return {route:'review'};
+           const d=ds.length===1?ds[0]:ds.length>1?'mista':(/^(?:e|ee)(?:\b|$)/.test(cat)?'trekking':null);
+           return {route:'out',d};
+          }
+          const baseline=x=>x.route==='uscita'?{route:'out',d:x.disciplina}:{route:'hold'};
+          const request=(e,improved)=>classifyEvent(e,{apiKey,fetchImpl:async(url,opts)=>{
+           const payload=JSON.parse(opts.body);
+           if(improved){
+            payload.state.source_excerpt=e.excerpt;
+            payload.questions.tipo.instructions+=' Decidi il tipo principale IN MODO INDIPENDENTE dalla disciplina. Un itinerario CAI datato con partenza o meta, distanza, dislivello o grado può documentare un’uscita anche se il titolo non dice escursione. Un’uscita pratica di un corso resta formazione. Una serata, un allenamento indoor o un evento annullato non sono uscite pubblicabili. Una giornata senza itinerario né uscita esplicita resta incerta.';
+            payload.questions.disciplina.instructions+=' L’età dei partecipanti non è una disciplina. Alpinismo Giovanile è il nome del gruppo e non implica alpinismo. Se una disciplina precisa non è sufficientemente documentata, non indovinare.';
+           }
+           for(let retry=0;;retry++){
+            const res=await fetch(url,{...opts,body:JSON.stringify(payload),signal:AbortSignal.timeout(20000)});
+            if(![429,502,503,504].includes(res.status)||retry===2) return res;
+            await new Promise(r=>setTimeout(r,1500*(retry+1)));
+           }
+          }});
+          function evaluate(e,b,m){
+           const r=rules({...e,excerpt:e.excerpt.replace(/\bcorso (?:d[’']acqua|del (?:fiume|torrente))\b/gi,'alveo')});
+           const j=Object.values(m.evidence).every(Boolean)&&m.evidence.tipo.label==='uscita'&&m.evidence.tipo.score>=.90?{route:'out',d:m.disciplina}:{route:'hold'};
+           // Explicit source-level negative evidence always wins; model never overrides a cancellation/course flag.
+           const h=r.route==='hold'?r:r.route==='out'?{...r,d:r.d??(j.route==='out'?j.d:null)}:j.route==='out'?j:r;
+           return {baseline:baseline(b),jev:j,rules:r,hybrid:h,originalRules:rules(e)};
+          }
+          async function run(){
+           const all=[];
+           for(let i=0;i<cases.length;i+=3){
+            const block=await Promise.all(cases.slice(i,i+3).map(async e=>{
+             const [b,m]=await Promise.all([request(e,false),request(e,true)]);
+             a(Object.values(m.evidence).every(Boolean),'invalid model answer');
+             const row={title:e.title,heldOut:e.id.startsWith('holdout-'),expected:e.expected,discipline:e.discipline??null,...evaluate(e,b,m),type:m.evidence.tipo,disciplineEvidence:m.evidence.disciplina};
+             log('row',row);return row;
+            }));all.push(...block);
+           }
+           const stats=(rows,k)=>({caught:rows.filter(r=>r.expected==='outing'&&r[k].route==='out').length,total:rows.filter(r=>r.expected==='outing').length,leaks:rows.filter(r=>r.expected==='hold'&&r[k].route==='out').length,negatives:rows.filter(r=>r.expected==='hold').length,disciplineCorrect:rows.filter(r=>r.discipline&&r[k].route==='out'&&r[k].d===r.discipline).length,disciplineWrong:rows.filter(r=>r.discipline&&r[k].route==='out'&&r[k].d&&r[k].d!==r.discipline).length,unclassified:rows.filter(r=>r[k].route==='out'&&!r[k].d).length});
+           const score=rows=>Object.fromEntries(['baseline','jev','rules','hybrid','originalRules'].map(k=>[k,stats(rows,k)]));
+           log('summary',{all:score(all),heldOut:score(all.filter(r=>r.heldOut))});
+          }
+          run().catch(e=>{log('error',{message:/^OpenRouter HTTP \d+$/.test(e.message)?e.message:e.name});process.exitCode=1;});
+          NODE
