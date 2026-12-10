@@ -1,4 +1,4 @@
-name: Jev benchmark: ambiguous CAI language
+name: Jev benchmark on ambiguous CAI language
 on:
   push:
     branches: [diagnostics/jev-cycle-20261209]
