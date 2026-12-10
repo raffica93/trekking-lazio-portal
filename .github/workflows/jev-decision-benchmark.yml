@@ -30,17 +30,17 @@ jobs:
           const apiKey=process.env.OPENROUTER_API_KEY;
           a(apiKey,'missing OpenRouter secret');
           const log=(k,v)=>console.log('JEV_BENCH '+JSON.stringify({k,...v}));
-          const norm=s=>(s||'').normalize('NFD').replace(/\\p{Diacritic}/gu,'').toLowerCase();
+          const norm=s=>(s||'').normalize('NFD').replace(/\p{Diacritic}/gu,'').toLowerCase();
           function rules(e){
            const s=norm(e.title+' '+e.excerpt), cat=norm(e.category);
-           if (/\\bannullat[aoie]\\b|\\b(?:sospes[aoie]|rinviat[aoie])\\b/.test(s)) return {route:'hold'};
-           if (/\\b(?:corso|stage|addestramento|esercitazione|allenamento|indoor|assemblea|serata|brindisi|premiazione)\\b/.test(s)) return {route:'hold'};
-           const ds=[['ferrata',/ferrat|\\beea\\b/],['sci',/\\bsci\\b|scialpin/],['ciaspole',/ciaspol|racchette da neve/],['bici',/\\bmtb\\b|cicloescurs/],['speleologia',/speleolog/],['torrentismo',/torrentism|\\buscita in forra\\b|canyoning/],['alpinismo',/\\bsalita alpinistica\\b/],['trekking',/\\btrekking\\b/]].filter(([,re])=>re.test(s+' '+cat)).map(([d])=>d);
-           const metric=/\\b\\d+(?:[,.]\\d+)?\\s*(?:km|m|mt|ore)\\b/.test(s);
-           const itinerary=/\\bitinerario\\b|\\bpercorso\\b|\\banello\\b|\\btraversata\\b|\\bpartenza\\b|\\bsalita\\b|\\brientro\\b/.test(s);
-           const outing=/\\b(?:escursione|ciaspolata|cicloescursione|uscita)\\b/.test(s);
-           if(!outing && !(metric&&(itinerary||/^(?:e|ee|eai|eea)(?:\\b|$)/.test(cat)))) return {route:'review'};
-           const d=ds.length===1?ds[0]:ds.length>1?'mista':(/^(?:e|ee)(?:\\b|$)/.test(cat)?'trekking':null);
+           if (/\bannullat[aoie]\b|\b(?:sospes[aoie]|rinviat[aoie])\b/.test(s)) return {route:'hold'};
+           if (/\b(?:corso|stage|addestramento|esercitazione|allenamento|indoor|assemblea|serata|brindisi|premiazione)\b/.test(s)) return {route:'hold'};
+           const ds=[['ferrata',/ferrat|\beea\b/],['sci',/\bsci\b|scialpin/],['ciaspole',/ciaspol|racchette da neve/],['bici',/\bmtb\b|cicloescurs/],['speleologia',/speleolog/],['torrentismo',/torrentism|\buscita in forra\b|canyoning/],['alpinismo',/\bsalita alpinistica\b/],['trekking',/\btrekking\b/]].filter(([,re])=>re.test(s+' '+cat)).map(([d])=>d);
+           const metric=/\b\d+(?:[,.]\d+)?\s*(?:km|m|mt|ore)\b/.test(s);
+           const itinerary=/\bitinerario\b|\bpercorso\b|\banello\b|\btraversata\b|\bpartenza\b|\bsalita\b|\brientro\b/.test(s);
+           const outing=/\b(?:escursione|ciaspolata|cicloescursione|uscita)\b/.test(s);
+           if(!outing && !(metric&&(itinerary||/^(?:e|ee|eai|eea)(?:\b|$)/.test(cat)))) return {route:'review'};
+           const d=ds.length===1?ds[0]:ds.length>1?'mista':(/^(?:e|ee)(?:\b|$)/.test(cat)?'trekking':null);
            return {route:'out',d};
           }
           const baseline=x=>x.route==='uscita'?{route:'out',d:x.disciplina}:{route:'hold'};
@@ -78,5 +78,5 @@ jobs:
            const score=rows=>Object.fromEntries(['baseline','jev','rules','hybrid'].map(k=>[k,stats(rows,k)]));
            log('summary',{all:score(all),heldOut:score(all.filter(r=>r.heldOut))});
           }
-          run().catch(e=>{log('error',{message:/^OpenRouter HTTP \\d+$/.test(e.message)?e.message:e.name});process.exitCode=1;});
+          run().catch(e=>{log('error',{message:/^OpenRouter HTTP \d+$/.test(e.message)?e.message:e.name});process.exitCode=1;});
           NODE
