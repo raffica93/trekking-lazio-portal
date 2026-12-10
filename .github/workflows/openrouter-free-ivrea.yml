@@ -1,0 +1,154 @@
+name: Free Decider rehearsal from CAI Ivrea
+on:
+  push:
+    branches: [diagnostics/jev-cycle-20261209]
+    paths: ['.github/workflows/openrouter-free-ivrea.yml']
+permissions:
+  contents: read
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Install backend
+        working-directory: backend
+        run: npm ci
+      - name: Validate two public sources and a disposable in-memory import
+        working-directory: backend
+        env:
+          OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
+        run: |
+          node - <<'NODE'
+          const assert = require('node:assert/strict');
+          const { DateTime } = require('luxon');
+          const { SOURCES } = require('./sources');
+          const { scrapeSource } = require('./pipeline');
+          const { fetchDocument, extractFromSource } = require('./gemini-extract');
+          const { classifyEvent } = require('./jev-publication-plan');
+          const a=assert;
+          const apiKey=process.env.OPENROUTER_API_KEY;
+          a(apiKey,'missing OpenRouter secret');
+          const log=(k,v)=>console.log('JEV_BENCH '+JSON.stringify({k,...v}));
+          const norm=s=>(s||'').normalize('NFD').replace(/\p{Diacritic}/gu,'').toLowerCase();
+          function rules(e){
+           const s=norm(e.title+' '+e.excerpt), cat=norm(e.category);
+           if (/\bannullat[aoie]\b|\b(?:sospes[aoie]|rinviat[aoie])\b/.test(s)) return {route:'hold'};
+           if (/\b(?:corso|stage|addestramento|esercitazione|allenamento|indoor|assemblea|serata|brindisi|premiazione)\b/.test(s)) return {route:'hold'};
+           const ds=[['ferrata',/ferrat|\beea\b/],['sci',/\bsci\b|scialpin/],['ciaspole',/ciaspol|racchette da neve/],['bici',/\bmtb\b|cicloescurs/],['speleologia',/speleolog/],['torrentismo',/torrentism|\buscita in forra\b|canyoning/],['alpinismo',/\bsalita alpinistica\b/],['trekking',/\btrekking\b/]].filter(([,re])=>re.test(s+' '+cat)).map(([d])=>d);
+           const metric=/\b\d+(?:[,.]\d+)?\s*(?:km|m|mt|ore)\b/.test(s);
+           const itinerary=/\bitinerario\b|\bpercorso\b|\banello\b|\btraversata\b|\bpartenza\b|\bsalita\b|\brientro\b/.test(s);
+           const outing=/\b(?:escursione|ciaspolata|cicloescursione|uscita)\b/.test(s);
+           if(!outing && !(metric&&(itinerary||/^(?:e|ee|eai|eea)(?:\b|$)/.test(cat)))) return {route:'review'};
+           const d=ds.length===1?ds[0]:ds.length>1?'mista':(/^(?:e|ee)(?:\b|$)/.test(cat)?'trekking':null);
+           return {route:'out',d};
+          }
+          const baseline=x=>x.route==='uscita'?{route:'out',d:x.disciplina}:{route:'hold'};
+          const request=(e,improved)=>classifyEvent(e,{apiKey,fetchImpl:async(url,opts)=>{
+           const payload=JSON.parse(opts.body);
+           if(improved){
+            payload.state.source_excerpt=e.excerpt;
+            payload.model='perplexity/pplx-decider-v1.3:free';
+            modelCalls++;
+            payload.questions.tipo.instructions+=' Decidi il tipo principale IN MODO INDIPENDENTE dalla disciplina. Un itinerario CAI datato con partenza o meta, distanza, dislivello o grado può documentare un’uscita anche se il titolo non dice escursione. Un’uscita pratica di un corso resta formazione. Una serata, un allenamento indoor o un evento annullato non sono uscite pubblicabili. Una giornata senza itinerario né uscita esplicita resta incerta.';
+            payload.questions.disciplina.instructions+=' L’età dei partecipanti non è una disciplina. Alpinismo Giovanile è il nome del gruppo e non implica alpinismo. Se una disciplina precisa non è sufficientemente documentata, non indovinare.';
+           }
+           for(let retry=0;;retry++){
+            const res=await fetch(url,{...opts,body:JSON.stringify(payload),signal:AbortSignal.timeout(20000)});
+            if(![429,502,503,504].includes(res.status)||retry===2) return res;
+            await new Promise(r=>setTimeout(r,1500*(retry+1)));
+           }
+          }});
+          function evaluate(e,b,m){
+           const r=rules({...e,excerpt:e.excerpt.replace(/\bcorso (?:d[’']acqua|del (?:fiume|torrente))\b/gi,'alveo')});
+           const j=Object.values(m.evidence).every(Boolean)&&m.evidence.tipo.label==='uscita'&&m.evidence.tipo.score>=.90?{route:'out',d:m.disciplina}:{route:'hold'};
+           // Explicit source-level negative evidence always wins; model never overrides a cancellation/course flag.
+           const h=r.route==='hold'?r:r.route==='out'?{...r,d:r.d??(j.route==='out'?j.d:null)}:j.route==='out'?j:r;
+           return {baseline:baseline(b),jev:j,rules:r,hybrid:h};
+          }
+          
+          function excerptOf(e){
+           const desc=[e.description,e.summary].filter(x=>typeof x==='string').join(' ')
+             .replace(/<[^>]*>/g,' ').replace(/\b[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}\b/gi,' ')
+             .replace(/(?<![\p{L}\d])(?:\+39[ .-]?)?(?:\d[ .-]?){8,14}(?![\p{L}\d])/gu,' ')
+             .replace(/\s+/g,' ').trim().slice(0,420);
+           const metrics=[e.distanceKm>0?e.distanceKm+' km':'',e.elevationM>0?e.elevationM+' m dislivello':''].filter(Boolean).join(', ');
+           return [desc,metrics].filter(Boolean).join(' — ');
+          }
+          const expect=[
+           [/festa di natale/i,'hold'],
+           [/sci di fondo|cima del bosco|borgofranco|campostaffi|cacume|via flacca|santissima trinit[aà]/i,'out']
+          ];
+          const { prepare } = require('./scripts/prepare-jev-publication');
+          const { importNewPlaces } = require('./scripts/import-supabase');
+          const emit = (event, fields) => console.log('JEV_CYCLE '+JSON.stringify({event,...fields}));
+          const rows = new Map();
+          let modelCalls=0;
+          const localDb = {from(table) {
+            assert.equal(table,'places');
+            return {
+              select:()=>({in:async (_c, ids)=>({data:ids.map(id=>rows.get(id)).filter(Boolean)})}),
+              insert:async batch=>{for(const r of batch){assert(!rows.has(r.source_id));rows.set(r.source_id,r);}return {error:null};},
+              update:patch=>({eq:async (_c,id)=>{Object.assign(rows.get(id),patch);return {error:null};}})
+            };
+          }};
+          async function read(id) {
+            const source=SOURCES.find(s=>s.id===id); assert(source);
+            const pdf=id==='sora';
+            const now=pdf ? DateTime.fromISO('2026-02-01',{zone:'Europe/Rome'}) : DateTime.fromISO('2026-12-09',{zone:'Europe/Rome'});
+            let doc;
+            try {
+              const result=await scrapeSource(source,{
+                deterministic:true, now,apiKey:pdf?process.env.GEMINI_KEY:null,
+                fetchDoc:async s=>{doc=await fetchDocument(s);emit('document',{id,kind:doc.kind,textSource:doc.pdfTextSource,bytes:doc.pdfByteLength});return doc;},
+                extract:(s,d,opts)=>extractFromSource(s,d,{...opts,retries:0,timeoutMs:85000})
+              });
+              emit('extract',{id,status:result.status,total:result.excursions.length});
+              if(pdf) assert.equal(doc?.pdfTextSource,'ocr');
+              assert(result.excursions.length>0, 'no event extracted');
+              return {id,status:'ok',events:result.excursions.slice(0,4)};
+            } catch(e) {emit('source_failed',{id,kind:e.name,http:e.status??null,reason:e.code??null,stage:doc?'extraction':'fetch_or_parse'});return {id,status:'fail',events:[]};}
+          }
+          async function run(){
+            assert(process.env.OPENROUTER_API_KEY,'missing integration secret');
+            const pricing=await fetch('https://openrouter.ai/api/v1/models?output_modalities=decisions',{redirect:'error',signal:AbortSignal.timeout(12000)});
+            assert(pricing.ok,'could not check live price');
+            const p=(await pricing.json()).data.find(m=>m.id==='perplexity/pplx-decider-v1.3:free')?.pricing;
+            const zero=v=>typeof v==='string'&&v.trim()!==''&&Number(v)===0 || v===0;
+            assert(zero(p?.prompt)&&zero(p?.completion)&&['request','web_search','internal_reasoning','input_cache_read','input_cache_write','image'].every(k=>p[k]==null||zero(p[k])),'free price not verified, no inference');
+            emit('price',{free:true,model:'perplexity/pplx-decider-v1.3:free'});
+            const results=await Promise.all(['cai-ivrea-9212008'].map(read));
+            const raw={excursions:results.flatMap(r=>r.events)};
+            const previous={excursions:[]};
+            const classify=async e=>{
+          const c={...e,excerpt:excerptOf(e)};const raw=rules({...c,excerpt:c.excerpt.replace(/\bcorso (?:d[’']acqua|del (?:fiume|torrente))\b/gi,'alveo')});
+           const model=raw.route==='review'||(raw.route==='out'&&!raw.d)?await request(c,true):null;
+           if(model) assert(Object.values(model.evidence).every(Boolean));
+           const decision=model?evaluate(c,model,model).hybrid:raw;
+           const expected=expect.find(([re])=>re.test(e.title))?.[1]??null;
+           emit('decision',{id:e.id,title:e.title,date:e.date,expected,route:decision.route,discipline:decision.d??null,usedJev:!!model,description:!!e.description,summary:!!e.summary,metrics:!!(e.distanceKm||e.elevationM),contextChars:c.excerpt.length});
+           return decision.route==='out'?{route:'uscita',disciplina:decision.d??'daclassificare'}:{route:'da_verificare',disciplina:null};
+          };
+            if(raw.excursions.length) {
+              const args={raw,previous,rows,classify,limit:8};
+              const first=await prepare(args);
+              const imported=await importNewPlaces({supabase:localDb,excursions:first.importSnapshot.excursions,status:'published'});
+              assert.deepEqual([...rows.keys()].sort(), first.publicSnapshot.excursions.map(e=>e.id).sort());
+              for(const e of first.publicSnapshot.excursions){const db=rows.get(e.id);assert.equal(db.activity_type,e.activityType);assert.equal(db.latitude,e.lat??null);assert.equal(db.longitude,e.lng??null);}
+              const again=await prepare({...args,previous:first.publicSnapshot,cache:first.cache,classify:async()=>{throw new Error('unexpected reclassification');}});
+              const repeated=await importNewPlaces({supabase:localDb,excursions:again.importSnapshot.excursions,status:'published'});
+              assert.equal(repeated.inserted,0); assert.equal(again.calls,0);
+              assert.deepEqual(again.publicSnapshot.excursions.map(e=>e.id),first.publicSnapshot.excursions.map(e=>e.id));
+              await assert.rejects(prepare({...args,rows:new Map(),classify:async()=>{throw new Error('provider down');}}),/interrotti/);
+              emit('projection',{sample:raw.excursions.length,modelCalls,imported:imported.inserted,fallback:first.publicSnapshot.excursions.length,map:first.publicSnapshot.excursions.filter(e=>Number.isFinite(e.lat)&&Number.isFinite(e.lng)).length,repeatInserts:repeated.inserted,repeatCalls:again.calls,held:first.report.length-imported.inserted,providerFailureBlocked:true,acceptedBySource:results.map(r=>[r.id,r.events.filter(e=>rows.has(e.id)).length])});
+              assert.equal(imported.inserted,3); assert(!rows.has('cai-ivrea-9212008-5204c8f97b5f'));
+            }
+            if(results.some(r=>r.status!=='ok')||!raw.excursions.length)process.exitCode=1;
+          }
+          run().catch(e=>{emit('validation_failed',{type:e.name,code:e.code??null,status:/HTTP (\d{3})/.exec(e.message)?.[1]??null,reason:e.name==='AssertionError'?e.message.slice(0,170):null});process.exitCode=1;});
+          NODE
