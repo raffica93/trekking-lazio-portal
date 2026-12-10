@@ -9,7 +9,7 @@ const norm=s=>(s||'').normalize('NFD').replace(/\p{Diacritic}/gu,'').toLowerCase
 function rules(e){
  const s=norm(e.title+' '+e.excerpt), cat=norm(e.category);
  if (/\bannullat[aoie]\b|\b(?:sospes[aoie]|rinviat[aoie])\b/.test(s)) return {route:'hold'};
- if (/\b(?:corsi?|corso|stage|addestramento|esercitazion[ei]|allenament[oi]|lezion[ei]|indoor|assemblea|serata|brindisi|premiazione)\b/.test(s)) return {route:'hold'};
+ if (/\b(?:cors[oi]|stage|addestramento|esercitazion[ei]|allenament[oi]|lezion[ei]|indoor|assemblea|serata|brindisi|premiazione)\b/.test(s)) return {route:'hold'};
  const ds=[['ferrata',/ferrat|\beea\b/],['sci',/\bsci\b|scialpin/],['ciaspole',/ciaspol|racchette da neve/],['bici',/\bmtb\b|cicloescurs/],['speleologia',/speleolog/],['torrentismo',/torrentism|\buscita in forra\b|canyoning/],['alpinismo',/\bsalita alpinistica\b/],['trekking',/\btrekking\b/]].filter(([,re])=>re.test(s+' '+cat)).map(([d])=>d);
  const metric=/\b\d+(?:[,.]\d+)?\s*(?:km|m|mt|ore)\b/.test(s);
  const itinerary=/\bitinerario\b|\bpercorso\b|\banello\b|\btraversata\b|\bpartenza\b|\bsalita\b|\brientro\b/.test(s);
@@ -34,7 +34,8 @@ function evidenceFor(event) {
 }
 function ruleFor(event) {
   const clean=evidenceFor(event);
-  return rules({...clean, excerpt:clean.excerpt.replace(/\bcorso (?:d[’']acqua|del (?:fiume|torrente))\b/gi,'alveo')});
+  const removeRiverPhrase = s => shorten(s,750).replace(/\bcorso (?:d[’']acqua|del (?:fiume|torrente))\b/gi,'alveo');
+  return rules({...clean,title:removeRiverPhrase(clean.title),excerpt:removeRiverPhrase(clean.excerpt)});
 }
 const convert=(route,d=null)=>({route,disciplina:d});
 function decideWithoutModel(event){
