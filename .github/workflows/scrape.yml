@@ -63,7 +63,7 @@ jobs:
           fi
           if [ -n "${REGION}" ]; then args+=(--region "$REGION"); fi
           node --env-file-if-exists=.env scripts/scrape.js "${args[@]}"
-      - name: Prepare consistent Jev publication snapshots
+      - name: Prepare Decider Free publication snapshots
         if: steps.scrape.outcome == 'success'
         working-directory: backend
         env:

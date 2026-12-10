@@ -3,15 +3,15 @@
 const { readFile, writeFile } = require('node:fs/promises');
 const { createHash } = require('node:crypto');
 const { createClient } = require('@supabase/supabase-js');
-const { classifyEvent } = require('../jev-publication-plan');
+const { MODEL, FreeModelDeferred, evidenceFor, decideWithoutModel, makeFreeDecider } = require('../cai-decider-free');
 const { existingPlaces } = require('./import-supabase');
 
-const POLICY = 'jev-publication-v1';
+const POLICY = 'cai-decider-publication-v2';
 const MAX_CALLS = 30;
 const routes = new Set(['uscita','formazione','escludi','da_verificare']);
 function reviewHash(event) {
   return createHash('sha256').update(JSON.stringify([
-    POLICY, event.title, event.category, event.location, event.date
+    POLICY, MODEL, event.title, event.category, event.location, event.date, evidenceFor(event).excerpt
   ])).digest('hex');
 }
 function activityForCatalog(discipline) {
@@ -30,7 +30,7 @@ function canImport(event) {
     return ['https:','http:'].includes(link.protocol) && !link.username && !link.password;
   } catch { return false; }
 }
-async function prepare({ raw, previous, rows, cache = {}, classify, limit = MAX_CALLS }) {
+async function prepare({ raw, previous, rows, cache = {}, classify, classifyLocal = () => null, allowUnknownDiscipline = false, limit = MAX_CALLS }) {
   if (!Array.isArray(raw?.excursions) || !Array.isArray(previous?.excursions)
       || !Number.isInteger(limit) || limit < 1 || limit > MAX_CALLS) throw new Error('Input Jev non valido');
   const fallback = new Map(previous.excursions.map(e => [e.id, e]));
@@ -41,6 +41,7 @@ async function prepare({ raw, previous, rows, cache = {}, classify, limit = MAX_
   const visited = new Set();
   let calls = 0;
   let error = false;
+  let deferred = false;
   for (const event of raw.excursions) {
     if (!canImport(event) || visited.has(event.id)) continue;
     visited.add(event.id);
@@ -61,18 +62,32 @@ async function prepare({ raw, previous, rows, cache = {}, classify, limit = MAX_
     const known = Object.hasOwn(cache, event.id) && cache[event.id]?.hash === hash ? cache[event.id] : null;
     let review = known?.review;
     if (!routes.has(review?.route)) {
-      if (error || calls >= limit) {
-        report.push({id:event.id, route:'in_attesa'});
-        continue;
+      const local = classifyLocal(event);
+      if (local) {
+        review = safeReview(local);
+      } else {
+        if (error || deferred || calls >= limit) {
+          report.push({id:event.id, route:'in_attesa'});
+          continue;
+        }
+        calls++;
+        try { review = safeReview(await classify(event)); }
+        catch (err) {
+          if (err instanceof FreeModelDeferred) {
+            deferred = true;
+            report.push({id:event.id, route:'in_attesa', motivo:err.message});
+          } else {
+            error = true;
+            report.push({id:event.id, route:'errore_jev'});
+          }
+          continue;
+        }
       }
-      calls++;
-      try { review = safeReview(await classify(event)); }
-      catch { error = true; report.push({id:event.id, route:'errore_jev'}); continue; }
     }
     next[event.id] = { hash, review };
     report.push({ id:event.id, ...review });
-    if (review.route === 'uscita' && review.disciplina) {
-      const confirmed = { ...event, activityType: activityForCatalog(review.disciplina), jevReview: review };
+    if (review.route === 'uscita' && (review.disciplina || allowUnknownDiscipline)) {
+      const confirmed = { ...event, activityType: activityForCatalog(review.disciplina ?? 'daclassificare'), jevReview: review };
       output.push(confirmed);
       visible.push(confirmed);
     }
@@ -86,7 +101,6 @@ async function main() {
   if (!rawPath || !priorPath || !outDir || !cachePath) throw new Error('Attesi snapshot grezzo, precedente, directory output e cache');
   const read = async file => JSON.parse(await readFile(file,'utf8'));
   const apiKey = process.env.OPENROUTER_API_KEY?.trim();
-  if (!apiKey) throw new Error('OPENROUTER_API_KEY non configurata');
   const supabase = createClient(process.env.SUPABASE_URL, process.env.SUPABASE_SERVICE_ROLE_KEY,
     {auth:{autoRefreshToken:false,persistSession:false,detectSessionInUrl:false}});
   const [raw, previous, cache] = await Promise.all([
@@ -95,13 +109,13 @@ async function main() {
   if (!Array.isArray(raw.excursions)) throw new Error('Snapshot non valido');
   const ids = [...new Set(raw.excursions.filter(canImport).map(e => e.id))];
   const rows = await existingPlaces(supabase, ids);
-  const result = await prepare({raw,previous,rows,cache,classify:e=>classifyEvent(e,{apiKey})});
+  const result = await prepare({raw,previous,rows,cache,classify:makeFreeDecider({apiKey}),classifyLocal:decideWithoutModel,allowUnknownDiscipline:true});
   const save = (name,value) => writeFile(outDir+'/'+name,JSON.stringify(value,null,2)+'\n');
   await Promise.all([
     save('import.json',result.importSnapshot),save('public.json',result.publicSnapshot),
     save('review.json',result.report),save('cache.json',result.cache)
   ]);
-  console.log('Chiamate Jev: '+result.calls+'; schede nel JSON pubblico: '+result.publicSnapshot.excursions.length);
+  console.log('Richieste di classificazione Decider Free: '+result.calls+'; schede nel JSON pubblico: '+result.publicSnapshot.excursions.length);
 }
 if (require.main === module) main().catch(err => {
   console.error(err.message); process.exitCode = 1;

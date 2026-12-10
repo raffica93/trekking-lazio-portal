@@ -1,0 +1,79 @@
+name: Decider Free branch smoke
+on:
+  push:
+    branches: [feature/decider-free-cai]
+    paths:
+      - '.github/workflows/decider-free-smoke.yml'
+      - 'backend/cai-decider-free.js'
+      - 'backend/scripts/prepare-jev-publication.js'
+permissions:
+  contents: read
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Install backend
+        working-directory: backend
+        run: npm ci
+      - name: Run backend test suite
+        working-directory: backend
+        run: npm test
+      - name: Validate official Ivrea iCal without publishing
+        working-directory: backend
+        env:
+          OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
+        run: |
+          node - <<'NODE'
+          const a=require('node:assert/strict');
+          const {DateTime}=require('luxon');
+          const {SOURCES}=require('./sources');
+          const {scrapeSource}=require('./pipeline');
+          const {prepare}=require('./scripts/prepare-jev-publication');
+          const {decideWithoutModel,makeFreeDecider}=require('./cai-decider-free');
+          const log=v=>console.log('FREE_SMOKE '+JSON.stringify(v));
+          (async()=>{
+           const source=SOURCES.find(x=>x.id==='cai-ivrea-9212008');a(source);
+           const out=await scrapeSource(source,{deterministic:true,now:DateTime.fromISO('2026-12-09',{zone:'Europe/Rome'})});
+           const ids=['cai-ivrea-9212008-5204c8f97b5f','cai-ivrea-9212008-c21051451978','cai-ivrea-9212008-23f87ea1f3de','cai-ivrea-9212008-5b094bdfa7f0'];
+           const events=ids.map(id=>out.excursions.find(e=>e.id===id));a(events.every(Boolean),'official sample changed');
+           let requests=0;
+           const classify=makeFreeDecider({apiKey:process.env.OPENROUTER_API_KEY,fetchImpl:(url,opts)=>{
+             if(opts.method==='POST') requests++;
+             return fetch(url,opts);
+           }});
+           const args={raw:{excursions:events},previous:{excursions:[]},rows:new Map(),classifyLocal:decideWithoutModel,allowUnknownDiscipline:true,classify};
+           const res=await prepare(args);
+           a.deepEqual(res.publicSnapshot.excursions.map(e=>e.id),ids.slice(1));
+           a.deepEqual(res.publicSnapshot.excursions,res.importSnapshot.excursions);
+           a.equal(requests,2);
+           const again=await prepare({...args,cache:res.cache,classify:()=>a.fail('cache not reused')});
+           a.equal(again.calls,0);a.deepEqual(again.publicSnapshot,res.publicSnapshot);
+           log({source:source.id,sample:events.length,publishedInSimulation:3,held:1,requests,repeatCalls:again.calls});
+          })().catch(e=>{log({failed:e.name});process.exitCode=1;});
+          NODE
+
+  frontend:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - run: npm ci
+      - run: npm test -- --watch=false
+      - run: npm run build
