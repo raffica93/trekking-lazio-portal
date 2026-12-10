@@ -52,6 +52,22 @@ describe('excursion filters', () => {
       .toEqual(['cave','cave-db']);
   });
 
+  it('keeps new unclassified outings out of Trekking on both data paths', () => {
+    const web = sample({id:'new-json',activityType:'jev:daclassificare'});
+    const db = placeToExcursion({
+      id:'new-db', title:web.title, date:web.date, category:web.category,
+      organizer:web.organizer, location:web.location, external_url:web.link,
+      latitude:web.lat, longitude:web.lng, activity_type:'jev:daclassificare'
+    } as PlaceRow);
+    const old = sample({id:'legacy'});
+    const both = [old, web, db];
+    expect(applyFilters(both, DEFAULT_FILTERS).map(x=>x.id)).toEqual(['legacy']);
+    expect(applyFilters(both, {...DEFAULT_FILTERS,discipline:'daclassificare'}).map(x=>x.id))
+      .toEqual(['new-json','new-db']);
+    expect(applyFilters(both, {...DEFAULT_FILTERS,discipline:'all'}).map(x=>x.id))
+      .toEqual(['legacy','new-json','new-db']);
+  });
+
   it('normalizes missing dateEnd, hours, days and region', () => {
     const excursion = normalizeExcursion(sample({
       dateEnd: undefined,

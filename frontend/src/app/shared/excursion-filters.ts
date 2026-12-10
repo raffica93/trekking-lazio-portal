@@ -10,7 +10,7 @@ export type PrivateCarBucket = 'all' | 'yes' | 'no' | 'unknown';
 export const DISCIPLINES: Record<string, string> = {
   trekking: 'Trekking', ferrata: 'Ferrate', alpinismo: 'Alpinismo', arrampicata: 'Arrampicata',
   bici: 'Cicloescursionismo', ciaspole: 'Ciaspole', sci: 'Sci e scialpinismo',
-  speleologia: 'Speleologia', torrentismo: 'Torrentismo', mista: 'Attività miste', altro: 'Altro'
+  speleologia: 'Speleologia', torrentismo: 'Torrentismo', mista: 'Attività miste', altro: 'Altro', daclassificare: 'Da classificare'
 };
 
 export function classifiedDiscipline(excursion: Excursion): string | undefined {

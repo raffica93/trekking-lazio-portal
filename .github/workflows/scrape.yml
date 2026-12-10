@@ -24,6 +24,10 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 120
     steps:
+      - name: Pause national refresh during the Ivrea pilot
+        run: |
+          echo 'Refresh nazionale in pausa. Usare Refresh CAI Ivrea pilot per la prova gratuita.'
+          exit 1
       - uses: actions/checkout@v4
         with:
           ref: main
@@ -49,7 +53,7 @@ jobs:
         env:
           SCRAPE_RETRIES: 2
           SCRAPE_TIMEOUT_MS: 20000
-          GEMINI_KEY: ${{ secrets.GEMINI_KEY }}
+
           GEMINI_TIMEOUT_MS: 300000
           GEMINI_PAUSE_MS: 15000
           SOURCE: ${{ github.event.inputs.source }}
@@ -63,7 +67,7 @@ jobs:
           fi
           if [ -n "${REGION}" ]; then args+=(--region "$REGION"); fi
           node --env-file-if-exists=.env scripts/scrape.js "${args[@]}"
-      - name: Prepare consistent Jev publication snapshots
+      - name: Prepare Decider Free publication snapshots
         if: steps.scrape.outcome == 'success'
         working-directory: backend
         env:
