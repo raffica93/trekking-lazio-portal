@@ -1,0 +1,82 @@
+name: Jev benchmark with official CAI cases
+on:
+  push:
+    branches: [diagnostics/jev-cycle-20261209]
+    paths: ['.github/workflows/jev-decision-benchmark.yml']
+permissions:
+  contents: read
+jobs:
+  compare:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm ci
+        working-directory: backend
+      - name: Compare current Jev, revised Jev, rules only, and hybrid
+        working-directory: backend
+        env:
+          OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
+        run: |
+          node - <<'NODE'
+          const a=require('node:assert/strict');
+          const {classifyEvent}=require('./jev-publication-plan');
+          const cases=[{"id":"cai-ivrea-9212008-5204c8f97b5f","title":"Festa di Natale in Sezione","date":"2026-12-11","category":"Attività,Conviviale","excerpt":"Programma della serata in sezione: proiezione delle fotografie, premiazione e brindisi con panettone e spumante.","link":"https://www.caiivrea.it/events/?ical=1","expected":"hold"},{"id":"cai-ivrea-9212008-c21051451978","title":"Escursione Alpinismo Giovanile: uscita di sci di fondo","date":"2026-12-13","category":"Escursioni,Hiking","excerpt":"Uscita di sci di fondo del gruppo Alpinismo Giovanile. La scheda indica un canale per le iscrizioni.","link":"https://www.caiivrea.it/events/?ical=1","expected":"outing"},{"id":"cai-ivrea-9212008-23f87ea1f3de","title":"Escursione in ambiente innevato alla Cima del Bosco da Thures","date":"2026-12-20","category":"Ambiente Innevato,Escursioni","excerpt":"Escursione alla Cima del Bosco con partenza da Thures. Necessario kit ARTVA, pala e sonda.","link":"https://www.caiivrea.it/events/?ical=1","expected":"outing"},{"id":"cai-ivrea-9212008-5b094bdfa7f0","title":"Escursione Intersezionale: da Borgofranco di Ivrea ad Andrate","date":"2027-01-28","category":"Escursioni,Hiking","excerpt":"Itinerario da Borgofranco di Ivrea ad Andrate, giovedì dell’intersezionale. Dislivello +650 m, difficoltà E.","link":"https://www.caiivrea.it/events/?ical=1","expected":"outing"},{"id":"sora-38ed973d96cf","title":"Ciaspolata Campostaffi - Campo Ceraso","date":"2026-02-08","category":"EAI","excerpt":"Programma escursionistico CAI Sora, domenica 8 febbraio: difficoltà EAI, dislivello 400 m, percorso 12 km.","link":"https://www.caisora.it/sito/wp-content/uploads/2026/02/2026.pdf","expected":"outing"},{"id":"sora-e0bf42aaac25","title":"Monte Cacume","date":"2026-02-08","category":"E","excerpt":"Programma escursionistico CAI Sora, domenica 8 febbraio, gruppo Santissima: difficoltà E, 700 m di dislivello, percorso 8 km.","link":"https://www.caisora.it/sito/wp-content/uploads/2026/02/2026.pdf","expected":"outing"},{"id":"sora-c29c3c0a08fa","title":"Antica Via Flacca - Sentiero di Ulisse","date":"2026-02-15","category":"E","excerpt":"Programma escursionistico CAI Sora, domenica 15 febbraio: escursione TAM, difficoltà E, 400 m di dislivello, percorso 11 km.","link":"https://www.caisora.it/sito/wp-content/uploads/2026/02/2026.pdf","expected":"outing"},{"id":"sora-0134e62424e8","title":"Pellegrinaggio alla Santissima Trinità","date":"2026-02-16","category":"E","excerpt":"Programma escursionistico CAI Sora, lunedì 16 febbraio, gruppo Santissima: difficoltà E, 700 m di dislivello, percorso 9 km.","link":"https://www.caisora.it/sito/wp-content/uploads/2026/02/2026.pdf","expected":"outing"},{"id":"roma-54eb8bb020e3","title":"Monte Forato, Ferrata del Procinto e Monte Matanna — Dal Rifugio Forte dei Marmi","date":"2026-10-09","category":"EEA","location":"Alpi Apuane","lat":43.992988,"lng":10.335755,"coordinatesQuality":"trailhead","link":"http://www.cairoma.it/?p=33239","excerpt":"Itinerario con la Ferrata del Procinto e partenza dal Rifugio Forte dei Marmi.","expected":"outing"},{"id":"holdout-0","title":"Paneveggio – Rifugio Colbricon","date":"2027-02-07","category":"EAI-F","excerpt":"Ciaspolata nella Foresta di Paneveggio fino al Rifugio Colbricon; 350 m di dislivello, 5 ore.","link":"https://organizzazione.cai.it/sez-brescia/attivita/escursionismo/commissione-escursionismo/","expected":"outing","discipline":"ciaspole"},{"id":"holdout-1","title":"Corno dell’Orselù (Tramonto in vetta)","date":"2027-02-27","category":"E","excerpt":"In Valcamonica, salita al Corno dell’Orselù e rientro in notturna, 650 m e 3,5 ore.","link":"https://organizzazione.cai.it/sez-brescia/attivita/escursionismo/commissione-escursionismo/","expected":"outing","discipline":"trekking"},{"id":"holdout-2","title":"Forte San Marco e Monte Cordespino","date":"2027-03-14","category":"E-NC (EE)","excerpt":"Forte San Marco e Monte Cordespino sopra Caprino Veronese; 500 m di dislivello, 5 ore.","link":"https://organizzazione.cai.it/sez-brescia/attivita/escursionismo/commissione-escursionismo/","expected":"outing","discipline":"trekking"},{"id":"holdout-3","title":"Sentiero degli Scaloni e Coste dell’Anglone","date":"2027-03-21","category":"EEA-F","excerpt":"Percorso ad anello da Ceniga e Dro attrezzato con cavo metallico e scale. 500 m di dislivello e circa 3,5 ore.","link":"https://organizzazione.cai.it/sez-brescia/attivita/escursionismo/commissione-escursionismo/","expected":"outing","discipline":"ferrata"},{"id":"holdout-4","title":"Oriolo – Cesano","date":"2026-09-19","category":"","excerpt":"Traversata in MTB da Oriolo Romano a Cesano, via Monti Sabatini, circa 41 km. Andata e ritorno in treno.","link":"https://organizzazione.cai.it/sez-monterotondo/evento/oriolo-cesano-cicloescursionismo/","expected":"outing","discipline":"bici"},{"id":"holdout-5","title":"Forra al Presale","date":"2026-11-14","category":"Torrentismo","excerpt":"Uscita in forra riservata a chi ha partecipato a un T1 ed è autonomo nella progressione. Difficoltà V3A2II.","link":"https://www.caiperugia.it/index.php/etruskanyoning/4624-torrentismoforraalpresale27102026042441","expected":"outing","discipline":"torrentismo"},{"id":"holdout-6","title":"Grotta Cola – Petrella Liri, Cappadocia","date":"2026-11-22","category":"Speleologia","excerpt":"Il Gruppo Speleologico del CAI Roma accompagna i soci CAI nella Grotta Cola.","link":"https://www.cairoma.it/?p=33995","expected":"outing","discipline":"speleologia"},{"id":"holdout-7","title":"Giornata Sicuri sulla Neve","date":"2027-01-17","category":"","excerpt":"Giornata nazionale dedicata alla sicurezza invernale, organizzata da CAI e Soccorso Alpino. Il calendario non indica un percorso per questo appuntamento.","link":"https://organizzazione.cai.it/sez-brescia/attivita/escursionismo/commissione-escursionismo/","expected":"hold","discipline":null},{"id":"holdout-8","title":"Arrampicata indoor – CAI Giovani","date":"2026-12-12","category":"Arrampicata","excerpt":"Attività indoor di arrampicata del gruppo giovani.","link":"https://organizzazione.cai.it/sez-pesaro/calendario/","expected":"hold","discipline":null},{"id":"holdout-9","title":"Assemblea dei soci del Gruppo Fondisti Sci CAI Roma","date":"2026-11-30","category":"Sci","excerpt":"Assemblea dei soci presso la Sala B della sede del CAI Roma, dalle 20 alle 21.","link":"https://www.cairoma.it/?cat=1","expected":"hold","discipline":null},{"id":"holdout-10","title":"Berchidda – Cime del Limbara","date":"2026-10-11","category":"Escursionismo","excerpt":"Escursione annullata: strada da Berchidda al Limbara impraticabile.","link":"https://organizzazione.cai.it/sez-nuoro/eventi/mese/","expected":"hold","discipline":null},{"id":"holdout-11","title":"Uscita di addestramento in falesia di roccia o forra secca","date":"2026-05-10","category":"Torrentismo","excerpt":"Uscita di addestramento prevista nel sesto corso di introduzione al torrentismo del CAI Lucca.","link":"https://www.cailucca.it/wp/2026/01/22/6-corso-di-introduzione-al-torrentismo/","expected":"hold","discipline":null},{"id":"holdout-12","title":"Uscita pratica – Grotta","date":"2026-04-19","category":"Speleologia","excerpt":"Sessione pratica in grotta del sesto stage di speleologia del CAI Varese.","link":"https://www.caivarese.it/download/GSV_2026_Corso_StageSpeleologia_programmagsv_2026_corso_introduzionetorrentismo_programma/?wpdmdl=6268","expected":"hold","discipline":null},{"id":"holdout-13","title":"Serata: gestione emergenze in forra","date":"2026-02-26","category":"Torrentismo","excerpt":"Serata del calendario del gruppo torrentismo dedicata alla gestione delle emergenze in forra.","link":"https://www.cairoma.it/?page_id=31648","expected":"hold","discipline":null}];
+          const apiKey=process.env.OPENROUTER_API_KEY;
+          a(apiKey,'missing OpenRouter secret');
+          const log=(k,v)=>console.log('JEV_BENCH '+JSON.stringify({k,...v}));
+          const norm=s=>(s||'').normalize('NFD').replace(/\\p{Diacritic}/gu,'').toLowerCase();
+          function rules(e){
+           const s=norm(e.title+' '+e.excerpt), cat=norm(e.category);
+           if (/\\bannullat[aoie]\\b|\\b(?:sospes[aoie]|rinviat[aoie])\\b/.test(s)) return {route:'hold'};
+           if (/\\b(?:corso|stage|addestramento|esercitazione|allenamento|indoor|assemblea|serata|brindisi|premiazione)\\b/.test(s)) return {route:'hold'};
+           const ds=[['ferrata',/ferrat|\\beea\\b/],['sci',/\\bsci\\b|scialpin/],['ciaspole',/ciaspol|racchette da neve/],['bici',/\\bmtb\\b|cicloescurs/],['speleologia',/speleolog/],['torrentismo',/torrentism|\\buscita in forra\\b|canyoning/],['alpinismo',/\\bsalita alpinistica\\b/],['trekking',/\\btrekking\\b/]].filter(([,re])=>re.test(s+' '+cat)).map(([d])=>d);
+           const metric=/\\b\\d+(?:[,.]\\d+)?\\s*(?:km|m|mt|ore)\\b/.test(s);
+           const itinerary=/\\bitinerario\\b|\\bpercorso\\b|\\banello\\b|\\btraversata\\b|\\bpartenza\\b|\\bsalita\\b|\\brientro\\b/.test(s);
+           const outing=/\\b(?:escursione|ciaspolata|cicloescursione|uscita)\\b/.test(s);
+           if(!outing && !(metric&&(itinerary||/^(?:e|ee|eai|eea)(?:\\b|$)/.test(cat)))) return {route:'review'};
+           const d=ds.length===1?ds[0]:ds.length>1?'mista':(/^(?:e|ee)(?:\\b|$)/.test(cat)?'trekking':null);
+           return {route:'out',d};
+          }
+          const baseline=x=>x.route==='uscita'?{route:'out',d:x.disciplina}:{route:'hold'};
+          const request=(e,improved)=>classifyEvent(e,{apiKey,fetchImpl:async(url,opts)=>{
+           const payload=JSON.parse(opts.body);
+           if(improved){
+            payload.state.source_excerpt=e.excerpt;
+            payload.questions.tipo.instructions+=' Decidi il tipo principale IN MODO INDIPENDENTE dalla disciplina. Un itinerario CAI datato con partenza o meta, distanza, dislivello o grado può documentare un’uscita anche se il titolo non dice escursione. Un’uscita pratica di un corso resta formazione. Una serata, un allenamento indoor o un evento annullato non sono uscite pubblicabili. Una giornata senza itinerario né uscita esplicita resta incerta.';
+            payload.questions.disciplina.instructions+=' L’età dei partecipanti non è una disciplina. Alpinismo Giovanile è il nome del gruppo e non implica alpinismo. Se una disciplina precisa non è sufficientemente documentata, non indovinare.';
+           }
+           for(let retry=0;;retry++){
+            const res=await fetch(url,{...opts,body:JSON.stringify(payload),signal:AbortSignal.timeout(20000)});
+            if(![429,502,503,504].includes(res.status)||retry===2) return res;
+            await new Promise(r=>setTimeout(r,1500*(retry+1)));
+           }
+          }});
+          function evaluate(e,b,m){
+           const r=rules(e);
+           const j=Object.values(m.evidence).every(Boolean)&&m.evidence.tipo.label==='uscita'&&m.evidence.tipo.score>=.90?{route:'out',d:m.disciplina}:{route:'hold'};
+           // Explicit source-level negative evidence always wins; model never overrides a cancellation/course flag.
+           const h=r.route==='hold'?r:r.route==='out'?{...r,d:r.d??(j.route==='out'?j.d:null)}:j.route==='out'?j:r;
+           return {baseline:baseline(b),jev:j,rules:r,hybrid:h};
+          }
+          async function run(){
+           const all=[];
+           for(let i=0;i<cases.length;i+=3){
+            const block=await Promise.all(cases.slice(i,i+3).map(async e=>{
+             const [b,m]=await Promise.all([request(e,false),request(e,true)]);
+             a(Object.values(m.evidence).every(Boolean),'invalid model answer');
+             const row={title:e.title,heldOut:e.id.startsWith('holdout-'),expected:e.expected,discipline:e.discipline??null,...evaluate(e,b,m),type:m.evidence.tipo,disciplineEvidence:m.evidence.disciplina};
+             log('row',row);return row;
+            }));all.push(...block);
+           }
+           const stats=(rows,k)=>({caught:rows.filter(r=>r.expected==='outing'&&r[k].route==='out').length,total:rows.filter(r=>r.expected==='outing').length,leaks:rows.filter(r=>r.expected==='hold'&&r[k].route==='out').length,negatives:rows.filter(r=>r.expected==='hold').length,disciplineCorrect:rows.filter(r=>r.discipline&&r[k].route==='out'&&r[k].d===r.discipline).length,disciplineWrong:rows.filter(r=>r.discipline&&r[k].route==='out'&&r[k].d&&r[k].d!==r.discipline).length,unclassified:rows.filter(r=>r[k].route==='out'&&!r[k].d).length});
+           const score=rows=>Object.fromEntries(['baseline','jev','rules','hybrid'].map(k=>[k,stats(rows,k)]));
+           log('summary',{all:score(all),heldOut:score(all.filter(r=>r.heldOut))});
+          }
+          run().catch(e=>{log('error',{message:/^OpenRouter HTTP \\d+$/.test(e.message)?e.message:e.name});process.exitCode=1;});
+          NODE
