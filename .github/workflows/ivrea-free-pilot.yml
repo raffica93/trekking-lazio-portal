@@ -1,0 +1,50 @@
+name: Refresh CAI Ivrea pilot
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/ivrea-free-pilot.yml']
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency:
+  group: manual-national-scraping
+  cancel-in-progress: false
+jobs:
+  publish:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: backend/package-lock.json
+      - run: npm ci
+        working-directory: backend
+      - run: node --test test/cai-decider-free.test.js test/prepare-jev-publication.test.js
+        working-directory: backend
+      - name: Fetch and publish only Ivrea using the free classifier
+        run: node scripts/refresh-ivrea-pilot.js
+        working-directory: backend
+        env:
+          OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+      - name: Publish the updated static data
+        run: |
+          git add backend/data/excursions.json backend/data/jev-reviewed.json frontend/public/excursions.json
+          if git diff --cached --quiet; then exit 0; fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -m "chore(data): refresh CAI Ivrea without paid services"
+          git push origin HEAD:main
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: ivrea-review
+          path: ${{ runner.temp }}/ivrea-review.json
+          if-no-files-found: ignore

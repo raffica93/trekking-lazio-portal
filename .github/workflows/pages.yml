@@ -7,7 +7,7 @@ on:
   # Pushes made with GITHUB_TOKEN do not trigger other push workflows.
   # Publish the cache after the manually requested collection completes.
   workflow_run:
-    workflows: ['Refresh excursion data']
+    workflows: ['Refresh excursion data', 'Refresh CAI Ivrea pilot']
     types: [completed]
     branches: [main]
 
