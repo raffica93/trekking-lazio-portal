@@ -3,14 +3,11 @@ name: Refresh excursion data
 on:
   workflow_dispatch:
     inputs:
-      source:
-        description: 'ID sezione CAI. Vuoto = tutte le fonti nazionali abilitate.'
-        required: false
-        default: ''
-      region:
-        description: 'Regione della sezione CAI (facoltativa).'
-        required: false
-        default: ''
+      national:
+        description: 'Avvia la raccolta nazionale gratuita (fonti leggibili senza Gemini).'
+        type: boolean
+        required: true
+        default: false
 
 permissions:
   contents: write
@@ -21,13 +18,10 @@ concurrency:
 
 jobs:
   scrape:
+    if: github.ref == 'refs/heads/main' && inputs.national == true
     runs-on: ubuntu-latest
     timeout-minutes: 120
     steps:
-      - name: Pause national refresh during the Ivrea pilot
-        run: |
-          echo 'Refresh nazionale in pausa. Usare Refresh CAI Ivrea pilot per la prova gratuita.'
-          exit 1
       - uses: actions/checkout@v4
         with:
           ref: main
@@ -46,7 +40,7 @@ jobs:
       - name: Validate scraper
         run: npm test
         working-directory: backend
-      - name: Collect national CAI calendars
+      - name: Collect national CAI calendars without paid extraction
         id: scrape
         continue-on-error: true
         working-directory: backend
@@ -54,19 +48,7 @@ jobs:
           SCRAPE_RETRIES: 2
           SCRAPE_TIMEOUT_MS: 20000
 
-          GEMINI_TIMEOUT_MS: 300000
-          GEMINI_PAUSE_MS: 15000
-          SOURCE: ${{ github.event.inputs.source }}
-          REGION: ${{ github.event.inputs.region }}
-        run: |
-          args=(--concurrency 8)
-          if [ -n "${SOURCE}" ]; then
-            args+=(--source "$SOURCE")
-          else
-            args+=(--all)
-          fi
-          if [ -n "${REGION}" ]; then args+=(--region "$REGION"); fi
-          node --env-file-if-exists=.env scripts/scrape.js "${args[@]}"
+        run: env -u GEMINI_KEY -u GEMINI_API_KEY -u GOOGLE_API_KEY node scripts/scrape.js --all --concurrency 8
       - name: Prepare Decider Free publication snapshots
         if: steps.scrape.outcome == 'success'
         working-directory: backend
